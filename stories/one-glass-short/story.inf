@@ -6,7 +6,7 @@
 
 ! ONE GLASS SHORT
 ! An interactive story, in Inform 6 with the PunyInform library.
-! Build with build.sh: Inform 6.41, and lib641, which is PunyInform 6.9 ported to it.
+! Build with build.sh: Inform 6.41, and lib, which is PunyInform 6.9 ported to it.
 !
 ! Map            Snug
 !                 |e
