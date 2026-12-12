@@ -2,7 +2,7 @@
 
 **Zork I, from the mailbox to the last treasure, in four transactions.** The contract is the game: a Z-machine, the virtual machine Infocom designed in 1979, written in Gno.
 
-Open a page, type `open mailbox`, and the chain works out what happens. No wallet, no server, no client-side emulator you have to trust. When you like where you are, keep the position, and anyone can carry on from it.
+Open a page, type `open mailbox`, and the chain works out what happens. No wallet, no game server, no emulator in your browser that you would have to trust. When you like where you are, keep the position, and anyone can carry on from it.
 
 > *You are in a maze of twisty little passages, all alike.*
 >

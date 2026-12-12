@@ -215,7 +215,8 @@ func renderPosition(p *Position, moves []string) string {
 		if len(moves) > 0 {
 			here += "/" + strings.Join(moves, ";")
 		}
-		b.WriteString("<gno-form path=\"" + sanitize.HTMLEscape(here) + "\">\n")
+		// gnoweb drops whatever follows a question mark in a form's path.
+		b.WriteString("<gno-form path=\"" + sanitize.HTMLEscape(strings.ReplaceAll(here, "?", "%3F")) + "\">\n")
 		b.WriteString("<gno-input name=\"do\" type=\"text\" placeholder=\"What now?\" required=\"true\" />\n</gno-form>\n\n")
 		sep := "/"
 		if len(moves) > 0 {
@@ -354,6 +355,7 @@ func prose(s string) string {
 			open = false
 			continue
 		}
+		indent := (len(l) - len(text) + 1) / 2
 		if open {
 			b.WriteString("  \n")
 		}
