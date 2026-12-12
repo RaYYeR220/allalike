@@ -359,7 +359,8 @@ func prose(s string) string {
 		if open {
 			b.WriteString("  \n")
 		}
-		b.WriteString(strings.Repeat(" ", (len(l)-len(text)+1)/2) + sanitize.InlineText(text))
+		text = strings.ReplaceAll(sanitize.InlineText(text), "|", "\\|") // no tables either
+		b.WriteString(strings.Repeat("\u2003", indent) + text)
 		open = true
 	}
 	return b.String() + "\n\n"
