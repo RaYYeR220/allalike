@@ -1,0 +1,13 @@
+bin/
+overlay.json
+node_modules/
+.vercel/
+.env*
+*.local
+.playwright-mcp/
+BRIEF.md
+SHIP-STATE.md
+.remember/
+.claude/
+MEMORY.md
+*-internal/
