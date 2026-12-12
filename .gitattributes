@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.z3 binary
+*.z5 binary
+*.z8 binary
+*.wasm binary
