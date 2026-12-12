@@ -16,6 +16,7 @@ Open a page, type `open mailbox`, and the chain works out what happens. No walle
 2. Or open **[Zork I](#)** and type `open mailbox`, `read leaflet`, `south`, `east`, `open window`, `enter`.
 3. Press **Keep this position**. One transaction plays your moves on chain and adds a branch to the tree.
 4. Look at the [map](#). It is drawn from the moves people kept, and nothing else.
+5. Not convinced? Open **[Praxix](#)**, the public test suite for Z-machines, with `all` already typed. The contract runs the whole suite on itself while the page loads and ends with *All tests passed.*
 
 ## What it does
 

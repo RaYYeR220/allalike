@@ -12,6 +12,7 @@ func main() {
 	write("p/zm/zork_test.gno", "zm", "zorkFile", "stories/zork1.z3")
 	write("r/allalike/zork_test.gno", "allalike", "zorkFile", "stories/zork1.z3")
 	write("r/allalike/glass_test.gno", "allalike", "glassFile", "stories/one-glass-short.z3")
+	write("r/allalike/praxix_test.gno", "allalike", "praxixFile", "stories/praxix.z5")
 }
 
 func write(out, pkg, name, file string) {

@@ -170,3 +170,12 @@ func TestFinish(cur realm, t *testing.T) {
 	expect(t, Render("p/"+key(end)), "He was only ever badly housed")
 	expect(t, Render(""), "finished 1 time")
 }
+
+// TestPraxix publishes the Z-machine's public conformance test and has a page
+// run all of it.
+func TestPraxix(cur realm, t *testing.T) {
+	file, _ := base64.StdEncoding.DecodeString(praxixFile)
+	testing.SetRealm(testing.NewUserRealm(ann))
+	s := story(Publish(cross(cur), "Praxix", "Andrew Plotkin and Dannii Willis", "Public domain", "", 0, file))
+	expect(t, Render("p/"+key(s.root.ID)+"/all"), "All tests passed")
+}
