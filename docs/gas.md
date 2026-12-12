@@ -28,8 +28,8 @@ What made the difference, from a line profile of the interpreter:
 - **`append` is dear.** Pushing and popping through a slice costs about 7,200
   gas, writing to a preallocated slice about 1,000.
 - **A `case` that does not match costs about 315**, so the order of cases
-  matters more than their number. They are sorted by how often Zork I, II and
-  III execute them.
+  matters more than their number. They are sorted by how often Zork I
+  executes them.
 - **A method call costs about 1,200 on top of its body**, a struct field twice
   as much as a local. The registers live in locals and only rare opcodes leave
   the loop.
