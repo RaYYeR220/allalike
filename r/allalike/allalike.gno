@@ -134,7 +134,7 @@ func Publish(cur realm, title, author, licence, blurb string, max int, file []by
 	}
 	m.Run(zm.Turn)
 	if !waiting(m) {
-		panic("the story stops before its first prompt: " + m.Err())
+		panic("the story never reaches a prompt: " + m.Err())
 	}
 	stories = append(stories, s)
 	t := observe(m, s, "")
@@ -166,7 +166,7 @@ func Play(cur realm, from int, moves, name string) int {
 	}
 	m, turns := play(p, list)
 	if len(turns) < len(list) {
-		panic("the story ended after move " + strconv.Itoa(len(turns)) + ": " + m.Err())
+		panic("the story ends after move " + strconv.Itoa(len(turns)))
 	}
 	s, by := p.Story, cur.Previous().Address()
 	here := p.Room

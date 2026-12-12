@@ -1,0 +1,9 @@
+{
+  "name": "allalike-web",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "@gnolang/gno-js-client": "4.1.0"
+  }
+}
