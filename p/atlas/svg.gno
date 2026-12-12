@@ -15,27 +15,35 @@ const (
 
 // SVG draws rooms as a standalone picture on its own dark ground, so it reads
 // the same on a light page and a dark one. The room with ID here is lit.
-func SVG(rooms []Room, here int) string {
+//
+// With reach 0 it draws the whole map. Otherwise it draws the part around
+// here, that many cells each way up and down and one more to the sides, and
+// lets exits run off the edge.
+func SVG(rooms []Room, here, reach int) string {
+	if len(rooms) == 0 {
+		return ""
+	}
 	spots := Layout(rooms)
-	x0, y0, x1, y1 := 0, 0, 0, 0
-	for _, s := range spots {
-		if s.X < x0 {
-			x0 = s.X
+	all := make([]int, len(rooms))
+	for i := range rooms {
+		all[i] = i
+	}
+	x0, y0, x1, y1 := bounds(spots, all)
+	if reach > 0 {
+		c := spots[0]
+		for i, r := range rooms {
+			if r.ID == here {
+				c = spots[i]
+			}
 		}
-		if s.X > x1 {
-			x1 = s.X
-		}
-		if s.Y < y0 {
-			y0 = s.Y
-		}
-		if s.Y > y1 {
-			y1 = s.Y
-		}
+		x0, x1 = clamp(x0, x1, c.X, reach+1)
+		y0, y1 = clamp(y0, y1, c.Y, reach)
 	}
 	w, h := (x1-x0+1)*cellW+24, (y1-y0+1)*cellH+24
 	px := func(s Spot) (int, int) {
 		return (s.X-x0)*cellW + 12 + cellW/2, (s.Y-y0)*cellH + 12 + cellH/2
 	}
+	seen := func(s Spot) bool { return s.X >= x0 && s.X <= x1 && s.Y >= y0 && s.Y <= y1 }
 	var b strings.Builder
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ` + num(w) + " " + num(h) +
 		`" width="` + num(w) + `" height="` + num(h) + `" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10">` +
@@ -52,6 +60,9 @@ func SVG(rooms []Room, here int) string {
 			if !ok || to == i || (to < i && leads(rooms[to], r.ID)) {
 				continue // drawn once, from the lower room
 			}
+			if !seen(spots[i]) && !seen(spots[to]) {
+				continue
+			}
 			bx, by := px(spots[to])
 			style := `stroke="#5c5546"`
 			if e.Dir > NorthWest {
@@ -61,6 +72,9 @@ func SVG(rooms []Room, here int) string {
 		}
 	}
 	for i, r := range rooms {
+		if !seen(spots[i]) {
+			continue
+		}
 		x, y := px(spots[i])
 		fill, ink, edge := "#211e18", "#cfc6b2", "#4a4437"
 		if r.ID == here {
@@ -80,6 +94,22 @@ func SVG(rooms []Room, here int) string {
 	}
 	b.WriteString(`</svg>`)
 	return b.String()
+}
+
+// clamp narrows lo..hi to n cells around c, keeping the window full where the
+// map allows.
+func clamp(lo, hi, c, n int) (int, int) {
+	a, b := c-n, c+n
+	if a < lo {
+		a, b = lo, b+lo-a
+	}
+	if b > hi {
+		a, b = a-(b-hi), hi
+	}
+	if a < lo {
+		a = lo
+	}
+	return a, b
 }
 
 func leads(r Room, to int) bool {

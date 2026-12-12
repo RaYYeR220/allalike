@@ -4,6 +4,8 @@ import (
 	"encoding/base64"
 	"strconv"
 	"strings"
+
+	"gno.land/p/allalike/atlas"
 )
 
 // These functions return JSON for programs. Call them with vm/qeval; they
@@ -71,15 +73,19 @@ func Tree(storyID, after, n int) string {
 	return "[" + strings.Join(list, ",") + "]"
 }
 
-// Map lists the rooms found in a story, the first one first.
+// Map lists the rooms found in a story, the first one first, with the cell
+// of the grid each has on the map.
 func Map(storyID int) string {
+	s := story(storyID)
+	spots := atlas.Layout(s.atlas())
 	var list []string
-	story(storyID).eachRoom(func(r *Room) {
+	s.eachRoom(func(r *Room) {
 		wall := make([]string, len(r.notes))
 		for i, n := range r.notes {
 			wall[i] = object(field("id", n.ID), text("text", n.Text), text("by", n.By.String()), text("name", n.Signed), field("at", n.At))
 		}
 		list = append(list, object(field("id", r.Object), text("name", r.Name), text("exits", r.Exits),
+			field("x", spots[len(list)].X), field("y", spots[len(list)].Y),
 			text("by", r.By.String()), text("signed", r.Signed), `"notes":[`+strings.Join(wall, ",")+"]"))
 	})
 	return "[" + strings.Join(list, ",") + "]"

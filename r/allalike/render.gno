@@ -99,7 +99,7 @@ func renderStory(s *Story) string {
 	}
 	b.WriteString("\n\n## Map\n\n")
 	b.WriteString("Drawn from every move anybody kept. " + plural(s.found, "room") + " so far; a red dot marks notes.\n\n")
-	b.WriteString(picture("Map of "+s.Title, atlas.SVG(s.atlas(), s.best.Room)) + "\n\n")
+	b.WriteString(picture("Map of "+s.Title, atlas.SVG(s.atlas(), s.best.Room, 0)) + "\n\n")
 
 	if s.best != s.root {
 		b.WriteString("## Best line\n\n")
@@ -245,6 +245,7 @@ func renderPosition(p *Position, moves []string) string {
 	}
 
 	if r := s.room(now.room); r != nil {
+		b.WriteString("## Around here\n\n" + picture("Rooms near "+r.Name, atlas.SVG(s.atlas(), r.Object, 2)) + "\n\n")
 		b.WriteString(renderNotes(r))
 		if len(turns) == 0 && p.Parent != nil {
 			b.WriteString("<gno-form exec=\"Leave\">\n")
@@ -264,9 +265,11 @@ func renderPosition(p *Position, moves []string) string {
 			b.WriteString("\n")
 		}
 		if p.Parent != nil {
+			n := strings.Count(p.Moves, ";") + 1
 			b.WriteString("## How it got here\n\nKept by " + player(p.By, p.Name) + " at block " + strconv.FormatInt(p.Height, 10) +
-				", " + plural(strings.Count(p.Moves, ";")+1, "move") + " after " + link("#"+strconv.Itoa(p.Parent.ID), "p/"+strconv.Itoa(p.Parent.ID)) + ":\n\n" +
-				sanitize.CodeBlock(strings.ReplaceAll(p.Moves, ";", "\n")) + "\n")
+				", " + plural(n, "move") + " after " + link("#"+strconv.Itoa(p.Parent.ID), "p/"+strconv.Itoa(p.Parent.ID)) + ".\n\n" +
+				"<gno-details summary=\"" + plural(n, "move") + "\">\n\n" +
+				sanitize.InlineText(strings.ReplaceAll(p.Moves, ";", ", ")) + "\n\n</gno-details>\n")
 		}
 	}
 	return b.String()

@@ -21,7 +21,7 @@ for story in zork1 one-glass-short; do
 	./zm -q -s 1 "$here/stories/$story.z3" <"$walk" >ours
 	"${DFROTZ:-dfrotz}" -m -q -w 130 -h 999 -s 1 "$here/stories/$story.z3" <"$walk" >theirs
 	# Frotz wraps lines and echoes nothing, so compare words.
-	for f in ours theirs; do tr -d '>' <$f | tr -s ' \n\r\t' '\n' | sed '/^$/d' >$f.words; done
+	for f in ours theirs; do sed '$s/^>*EOT$//' $f | tr -d '>' | tr -s ' \n\r\t' '\n' | sed '/^$/d' >$f.words; done
 	if cmp -s ours.words theirs.words; then
 		echo "$story: $(wc -l <"$walk") commands, $(wc -l <ours.words) words, same as Frotz"
 	else

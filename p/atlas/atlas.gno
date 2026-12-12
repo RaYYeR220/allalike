@@ -78,78 +78,120 @@ type Spot struct {
 	X, Y int
 }
 
-// Layout walks the exits breadth first from the first room and gives every
-// room a cell of its own. A room goes one step in the direction that led to
-// it; if that cell is taken it slides further the same way, and if it keeps
-// hitting rooms, to the nearest free cell. Rooms no exit leads to are lined
-// up below.
+// Layout gives every room a cell of its own. It walks the exits breadth first
+// from the first room, in both directions: a room goes one step in the
+// direction that leads to it, slides on if that cell is taken, and settles
+// for the nearest free cell if it keeps hitting others. Rooms that no exit
+// connects to the first form islands, which are packed below it in rows.
 func Layout(rooms []Room) []Spot {
-	spots := make([]Spot, len(rooms))
-	placed := make([]bool, len(rooms))
 	index := map[int]int{}
 	for i, r := range rooms {
 		index[r.ID] = i
 	}
-	taken := map[int]bool{}
-	low, line := 0, 0
+	// ways[i] are the rooms next to room i and the step that leads there.
+	ways := make([][]way, len(rooms))
+	for i, r := range rooms {
+		for _, e := range r.Exits {
+			if to, ok := index[e.To]; ok && to != i {
+				d := step[e.Dir]
+				ways[i] = append(ways[i], way{to, d[0], d[1]})
+				ways[to] = append(ways[to], way{i, -d[0], -d[1]})
+			}
+		}
+	}
+	spots := make([]Spot, len(rooms))
+	placed := make([]bool, len(rooms))
+	var left, right, x, y, tall int // the first island's sides, then a cursor
 	for i := range rooms {
 		if placed[i] {
 			continue
 		}
-		at := Spot{0, 0}
-		if i > 0 {
-			at = Spot{line, low + 2}
-			for taken[cell(at)] {
-				at.X++
-			}
-			line = at.X + 2
-		}
-		spots[i], placed[i], taken[cell(at)] = at, true, true
-		queue := []int{i}
-		for len(queue) > 0 {
-			r := queue[0]
-			queue = queue[1:]
-			for _, e := range rooms[r].Exits {
-				to, ok := index[e.To]
-				if !ok || placed[to] {
-					continue
-				}
-				p := free(taken, spots[r], step[e.Dir])
-				spots[to], placed[to], taken[cell(p)] = p, true, true
-				queue = append(queue, to)
-			}
-		}
+		island := settle(i, ways, spots, placed)
+		x0, y0, x1, y1 := bounds(spots, island)
 		if i == 0 {
-			for k := range rooms {
-				if placed[k] && spots[k].Y > low {
-					low = spots[k].Y
-				}
+			left, right = x0, x1
+			if right < left+9 {
+				right = left + 9
 			}
+			x, y, tall = left, y1+2, 0
+			continue
+		}
+		if x > left && x+x1-x0 > right {
+			x, y, tall = left, y+tall+1, 0
+		}
+		for _, r := range island {
+			spots[r].X += x - x0
+			spots[r].Y += y - y0
+		}
+		x += x1 - x0 + 2
+		if y1-y0+1 > tall {
+			tall = y1 - y0 + 1
 		}
 	}
 	return spots
 }
 
-func cell(s Spot) int { return (s.Y+500)*1000 + s.X + 500 }
+type way struct{ to, dx, dy int }
 
-func free(taken map[int]bool, from Spot, d [2]int) Spot {
-	p := from
-	for i := 0; i < 3; i++ {
-		p.X += d[0]
-		p.Y += d[1]
-		if !taken[cell(p)] {
-			return p
+// settle places every room connected to first and returns them.
+func settle(first int, ways [][]way, spots []Spot, placed []bool) []int {
+	island := []int{first}
+	placed[first] = true
+	taken := map[int]bool{cell(Spot{}): true}
+	for i := 0; i < len(island); i++ {
+		r := island[i]
+		for _, w := range ways[r] {
+			if placed[w.to] {
+				continue
+			}
+			p := free(taken, spots[r], w)
+			spots[w.to], placed[w.to], taken[cell(p)] = p, true, true
+			island = append(island, w.to)
 		}
 	}
-	p = Spot{from.X + d[0], from.Y + d[1]}
+	return island
+}
+
+// free returns the cell a step away, the one after it, or the nearest free.
+func free(taken map[int]bool, from Spot, w way) Spot {
+	near := Spot{from.X + w.dx, from.Y + w.dy}
+	if !taken[cell(near)] {
+		return near
+	}
+	if far := (Spot{near.X + w.dx, near.Y + w.dy}); !taken[cell(far)] {
+		return far
+	}
 	for ring := 1; ; ring++ {
 		for dy := -ring; dy <= ring; dy++ {
 			for dx := -ring; dx <= ring; dx++ {
-				q := Spot{p.X + dx, p.Y + dy}
-				if (dx == ring || dx == -ring || dy == ring || dy == -ring) && !taken[cell(q)] {
-					return q
+				p := Spot{near.X + dx, near.Y + dy}
+				if (dx == ring || dx == -ring || dy == ring || dy == -ring) && !taken[cell(p)] {
+					return p
 				}
 			}
 		}
 	}
+}
+
+func cell(s Spot) int { return (s.Y+5000)*10000 + s.X + 5000 }
+
+func bounds(spots []Spot, which []int) (x0, y0, x1, y1 int) {
+	x0, y0 = spots[which[0]].X, spots[which[0]].Y
+	x1, y1 = x0, y0
+	for _, i := range which {
+		s := spots[i]
+		if s.X < x0 {
+			x0 = s.X
+		}
+		if s.X > x1 {
+			x1 = s.X
+		}
+		if s.Y < y0 {
+			y0 = s.Y
+		}
+		if s.Y > y1 {
+			y1 = s.Y
+		}
+	}
+	return
 }
