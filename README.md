@@ -105,6 +105,7 @@ go build -overlay overlay.json -o zm ./cmd/zm && ./zm stories/zork1.z3   # in yo
 - Versions 1 and 2, because there was nothing to test them with.
 - Hide anything. Everybody can read the story file, so a puzzle's answer is one query away. This is a place to play together, not a contest with a prize.
 - Map rooms in stories that keep their location somewhere other than where Infocom and Inform put it. They play fine and have no map.
+- Copy Frotz where Zork itself is wrong. `swim` at the End of the Rainbow asks for the name of an object that does not exist. Frotz prints stray memory there; this prints nothing.
 - SAVE and RESTORE inside a story answer "failed": the tree does that job.
 
 ## Licences
