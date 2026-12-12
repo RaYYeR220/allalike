@@ -23,9 +23,6 @@ const (
 		"\x54\x04\x02\x04\x25\x05\x03\x3f\xce"
 )
 
-// noFuse turns fuse off so that a test can compare the two.
-var noFuse = false
-
 // fuse looks at the loop whose closing branch, of length back, ends at pc.
 // If it is one of the two above, fuse runs all of its passes but the last and
 // returns how many that was.
@@ -35,7 +32,7 @@ func (m *Machine) fuse(pc, fp, back int) int {
 	if back == copyBack {
 		// Passes copy bytes L3, L3-1 .. 0. Leave byte 0.
 		n := stk[fp+3]
-		if noFuse || n < 1 || !m.apart(src, dst, n+1) || string(mem[pc-14:pc]) != copyLoop {
+		if m.plain || n < 1 || !m.apart(src, dst, n+1) || string(mem[pc-14:pc]) != copyLoop {
 			return 0
 		}
 		copy(mem[dst+1:dst+n+1], mem[src+1:src+n+1])
@@ -45,7 +42,7 @@ func (m *Machine) fuse(pc, fp, back int) int {
 	// Passes copy the 4-byte entries at word L4 while L5 counts up to L3.
 	n := stk[fp+3] - stk[fp+5]
 	at := 2 * stk[fp+4]
-	if noFuse || n < 1 || stk[fp+3] > 255 || !m.apart(src+at, dst+at, 4*n+4) || string(mem[pc-52:pc]) != stuffLoop {
+	if m.plain || n < 1 || stk[fp+3] > 255 || !m.apart(src+at, dst+at, 4*n+4) || string(mem[pc-52:pc]) != stuffLoop {
 		return 0
 	}
 	src += at

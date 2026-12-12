@@ -17,7 +17,7 @@ func Shelf() string {
 			field("id", s.ID), text("title", s.Title), text("author", s.Author), text("licence", s.Licence),
 			text("blurb", s.Blurb), field("max", s.Max), text("sha256", s.Sum), field("size", len(s.data)),
 			field("root", s.root.ID), field("best", s.best.ID), field("bestScore", s.best.Score),
-			field("positions", s.positions), field("rooms", s.found),
+			field("positions", s.positions), field("rooms", s.found), field("finished", s.finished),
 		)
 	}
 	return "[" + strings.Join(list, ",") + "]"

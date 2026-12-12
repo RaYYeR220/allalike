@@ -73,6 +73,7 @@ type Machine struct {
 	rdParse int
 	rdStore int
 	undo    []string
+	plain   bool // never fuse loops; a test compares the two
 
 	out     []byte
 	mute    bool  // output stream 1 is off

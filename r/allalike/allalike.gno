@@ -48,6 +48,7 @@ type Story struct {
 	best      *Position // highest score, fewest turns, first to get there
 	positions int
 	found     int // rooms on the map
+	finished  int // times somebody reached Max
 }
 
 // Position is a point in a story that somebody played to and kept.
@@ -175,6 +176,9 @@ func Play(cur realm, from int, moves, name string) int {
 	q := keep(s, p, joined, p.Turns+len(list), turns[len(turns)-1], m, by, name)
 	if s.Max > 0 && q.Score > s.best.Score {
 		s.best = q
+	}
+	if s.Max > 0 && q.Score >= s.Max && p.Score < s.Max {
+		s.finished++
 	}
 	chain.Emit("Play", "story", strconv.Itoa(s.ID), "from", strconv.Itoa(from), "position", strconv.Itoa(q.ID), "score", strconv.Itoa(q.Score))
 	return q.ID

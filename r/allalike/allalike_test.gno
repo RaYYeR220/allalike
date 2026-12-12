@@ -2,6 +2,7 @@ package allalike
 
 import (
 	"encoding/base64"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -147,4 +148,25 @@ func TestOver(cur realm, t *testing.T) {
 		t.Error("the story should have ended")
 	}
 	expect(t, Render("p/"+key(id)), "The story ends here")
+}
+
+// glassWin finishes One Glass Short, stories/one-glass-short.walk.
+const glassWin = "talk to mrs naxby;open drawer;take key;unlock door with key;east;take candle;west;light candle;north;north;examine arches;east;north;west;take glass;east;up;put glass on bar"
+
+// TestFinish plays a whole story in two halves, by two people.
+func TestFinish(cur realm, t *testing.T) {
+	shelve(cur)
+	file, _ := base64.StdEncoding.DecodeString(glassFile)
+	testing.SetRealm(testing.NewUserRealm(ann))
+	s := story(Publish(cross(cur), "One Glass Short", "Allalike", "MIT", "", 30, file))
+	moves := strings.Split(glassWin, ";")
+	half := Play(cross(cur), s.root.ID, strings.Join(moves[:9], ";"), "ann")
+	testing.SetRealm(testing.NewUserRealm(bob))
+	end := Play(cross(cur), half, strings.Join(moves[9:], ";"), "bob")
+	if p := position(end); p.Score != 30 || p.Turns != len(moves) || s.best != p || s.finished != 1 {
+		t.Errorf("got %s", p.brief())
+	}
+	expect(t, Render("s/"+strconv.Itoa(s.ID)), "30 of 30 points in 18 moves", "[ann]", "[bob]")
+	expect(t, Render("p/"+key(end)), "He was only ever badly housed")
+	expect(t, Render(""), "finished 1 time")
 }

@@ -1,0 +1,1321 @@
+!% -~S
+!% $OMIT_UNUSED_ROUTINES=1
+!% $ZCODE_LESS_DICT_DATA=1
+!% $MAX_ABBREVS=96
+!% $MAX_DYNAMIC_STRINGS=0
+
+! ONE GLASS SHORT
+! An interactive story, in Inform 6 with the PunyInform library.
+! Build with build.sh: Inform 6.41, and lib641, which is PunyInform 6.9 ported to it.
+!
+! Map            Snug
+!                 |e
+!   (street) s- Taproom -n/down- Cellar -n- PassA -e- PassB -n- PassC -w- Middle
+!
+! Score: key 5, candle lit 5, cellar door 5, the Middle 5, glass taken 5, glass returned 5.
+! Every one of these is compulsory, so 30 is reached only on the winning move.
+!
+! It cannot be made unwinnable: the cellar door stays open once opened, the candle
+! cannot be put out, nobody gets past the cellar arch without it, it cannot be put
+! down beyond there, and the glass cannot be put down anywhere but the bar.
+
+Constant Story    "One Glass Short";
+Constant Headline "^An interactive story.^";
+Constant MAX_SCORE 30;
+Release 1;
+Serial "261212";
+
+Constant STATUSLINE_SCORE; Statusline score;
+Constant INITIAL_LOCATION_VALUE = Taproom;
+Constant OPTIONAL_NO_DARKNESS;
+Constant OPTIONAL_NO_ADD_TO_SCOPE;
+Constant OPTIONAL_PRINT_SCENERY_CONTENTS;
+Constant RUNTIME_ERRORS 0;
+Constant MAX_TIMERS 1;
+Constant MAX_FLOATING_OBJECTS 3;
+Constant MAX_SCOPE 30;
+Constant MAX_INPUT_WORDS 15;
+Constant MAX_MULTIPLE_OBJECTS 8;
+
+Array UUID_ARRAY string "UUID://7C166C5C-3763-43F0-8DDF-FA078AAF10FF//";
+#Ifdef UUID_ARRAY; #Endif;
+
+! ---- The library's voice, brought into line with the tavern's ----------------
+
+Constant MSG_PARSER_NEW_SCORE = 1000;
+Constant MSG_YOU_HAVE_WON     = 1001;
+Constant MSG_ENTER_YOU_CANT   = 1002;
+Constant MSG_RUB_DEFAULT      = 1003;
+Constant MSG_PARSER_NOSUCHTHING = 1004;
+Constant MSG_TAKE_SCENERY     = 1005;
+Constant MSG_PUSH_SCENERY     = 1006;
+Constant MSG_PULL_SCENERY     = 1006;
+Constant MSG_TURN_SCENERY     = 1006;
+Constant MSG_PARSER_NOTHING_TO_VERB = 1007;
+Constant MSG_PARSER_ONLY_TO_ANIMATE "You can only do that to a person.";
+Constant MSG_PARSER_UNKNOWN_VERB "That is not something you can do here. Type HELP for the words that work.";
+Constant MSG_PARSER_NO_INPUT "Type something short, such as LOOK.";
+Constant PAST_CLOSING "It is past closing time.";
+Constant MSG_DRINK_NOTHING_SUITABLE PAST_CLOSING;
+Constant MSG_FILL_NO_WATER PAST_CLOSING;
+Constant TOO_LATE "It is late to be throwing things.";
+Constant MSG_THROW_ANIMATE TOO_LATE;
+Constant MSG_THROW_DEFAULT TOO_LATE;
+Constant ONLY_ARCHES "There are only the four arches: north, south, east and west.";
+Constant MSG_EXIT_ALREADY ONLY_ARCHES;
+Constant MSG_TELL_PLAYER "You have heard it before.";
+Constant MSG_TELL_DEFAULT "There is no reply.";
+Constant MSG_ATTACK_DEFAULT "It is closing time. The moment for that has passed.";
+Constant MSG_DIG_NO_USE "There is quite enough down there already.";
+Constant MSG_WAIT_DEFAULT "Time passes. It is still closing time.";
+Constant MSG_TOUCH_DEFAULT "It feels the way it looks.";
+Constant MSG_PUSHDIR_DEFAULT "It is better off where it is.";
+Constant MSG_JUMP "You jump, and come down again.";
+Constant MSG_SEARCH_NOTHING_SPECIAL "Nothing there that you need.";
+Constant MSG_INVENTORY_EMPTY "You are carrying nothing yet.";
+Constant MSG_TAKE_YOURSELF "You have yourself in hand.";
+
+Constant CUSTOM_ABBREVIATIONS;   ! fitted to this text by abbrev.py
+Include ">abbrevs.h";
+
+Include "globals.h";
+
+[ LibraryMessages p_msg p_arg_1 _i;
+	switch(p_msg) {
+	MSG_PARSER_NEW_SCORE:
+		print "^[Your score has gone up by ", score - p_arg_1, ", to ", score, " out of ", MAX_SCORE, ".";
+		"]";
+	MSG_YOU_HAVE_WON:
+		print "You have won, and can go home";
+		rtrue;
+	MSG_ENTER_YOU_CANT:
+		"You would not get far that way.";
+	MSG_RUB_DEFAULT:
+		"It makes no difference.";
+	MSG_PARSER_NOSUCHTHING:
+		for(_i = num_words : _i : _i--)
+			if(WordValue(_i) == 'key' && location == Taproom && Key in Drawer)
+				"You cannot see one. Mrs Naxby looks at the drawer.";
+		"You can't see any such thing.";
+	MSG_TAKE_SCENERY:
+		"You were sent for a glass.";
+	MSG_PUSH_SCENERY:
+		"Nothing moves.";
+	MSG_PARSER_NOTHING_TO_VERB:
+		if(action == ##Drop) "You are not carrying anything.";
+		"There is nothing here for that.";
+	}
+];
+
+Global arches_seen;     ! the player has found the scratches
+Global arch_dir;        ! which arch was named: 0 none, 1 north, 2 south, 3 east, 4 west
+Global wrong_turns;
+Global naxby_talks;
+Global last_hint;       ! the stage the last hint was for
+Global hint_explained;
+
+! "Mrs. Naxby" with a full stop would otherwise end the sentence at "Mrs".
+
+[ BeforeParsing _i _j _w _prev _p;
+	arch_dir = 0;
+	for(_i = 1 : _i <= parse->1 : _i++) {
+		_w = WordValue(_i);
+		if(_w == 'please' || (_w == './/' && _prev == 'mrs')) continue;
+		_prev = _w;
+		_j++;
+		if(_i ~= _j) {
+			_p = parse;
+			_p-->(_j + _j - 1) = _w;
+			_p-->(_j + _j) = _p-->(_i + _i);
+		}
+	}
+	parse->1 = _j;
+	num_words = _j;
+];
+
+[ GamePreRoutine;
+	switch(action) {
+	##Listen:
+		switch(location) {
+		Taproom: "The fire settles. Cloth squeaks on glass.";
+		Snug:    "Through the wall, Mrs Naxby counts to ten and stops.";
+		Cellar:  "A barrel ticks. From somewhere past the arch comes a long, slow, comfortable snore.";
+		Middle:  "He snores like a cart crossing a wooden bridge.";
+		}
+		"Snoring. It seems to come from all four arches.";
+	##Smell:
+		switch(location) {
+		Taproom: "Woodsmoke, soap and spilt stout.";
+		Snug:    "Stout and candle wax and, faintly, hay.";
+		Cellar:  "Beer and wet stone.";
+		Middle:  "Lamp oil, old paper and clean hay.";
+		}
+		"Brick.";
+	##Examine:
+		if(noun == Directions) {
+			if(selected_direction == d_to) {
+				if(Underneath() && location ~= Middle) "Brick, like the rest of it.";
+				if(location == Middle) <<Examine Rug>>;
+				"It has been swept.";
+			}
+			if(selected_direction == u_to) {
+				if(location == Cellar) <<Examine Stairs>>;
+				"Higher than you would expect.";
+			}
+			if(location == PassA or PassB or PassC && selected_direction_index < 5) {
+				arch_dir = selected_direction_index;
+				<<Examine Arches>>;
+			}
+			PrintOrRun(location, cant_go);
+			rtrue;
+		}
+	##Shout:
+		switch(location) {
+		Taproom: "Mrs Naxby looks at you until it stops.";
+		Snug:    "The counting next door stops, and starts again at one.";
+		Cellar:  "It goes under the arch, round several corners, and does not come back.";
+		Middle:  "You take the breath for it, look at the chair, and let it out again.";
+		}
+		"It goes round several corners without you.";
+	}
+	rfalse;
+];
+
+Include "puny.h";
+
+! Version 3 allows four words in a name property, so longer lists live in tables. It also
+! reads only six letters of a word, so 'scratch' covers scratches and scratched.
+
+[ Words p_table _n _w _i;
+	for( : : _n++) {
+		_w = NextWord();
+		for(_i = p_table-->0 : _i : _i--)
+			if(p_table-->_i == _w) break;
+		if(_i == 0) return _n;
+	}
+];
+
+Array W_Naxby static table 'mrs' 'missus' 'naxby' 'landlady' 'woman' 'lady' 'owner' 'sleeves' 'publican';
+Array W_Bar static table 'bar' 'counter' 'oak' 'row' 'end';
+Array W_Cloth static table 'cloth' 'towel' 'corner' 'shoulder' 'darn';
+Array W_CellarDoor static table 'cellar' 'door' 'green' 'lock' 'hinges' 'stairs' 'steps';
+Array W_Fire static table 'fire' 'embers' 'hearth' 'grate' 'fireplace' 'ash' 'ashes' 'red' 'coals';
+Array W_Chairs static table 'chair' 'chairs' 'table' 'tables' 'legs' 'furniture';
+Array W_GentGone static table 'gentleman' 'quiet' 'man' 'customer' 'regular';
+Array W_Candle static table 'candle' 'bottle' 'stub' 'wick' 'flame' 'wax' 'light';
+Array W_Barrels static table 'barrel' 'beer' 'stout' 'bitter' 'chalk' 'date' 'dates' 'cask' 'casks' 'lid';
+Array W_CellarArch static table 'arch' 'archway' 'brick' 'bricks' 'scrape' 'scratch' 'mark' 'marks' 'passage' 'dark' 'north' 'old';
+Array W_Stairs static table 'stair' 'stairs' 'step' 'steps' 'staircase' 'upstairs' 'taproom' 'door' 'stone' 'cellar';
+Array W_Gentleman static table 'gentleman' 'quiet' 'man' 'customer' 'regular' 'boots' 'suit' 'waistcoat' 'hand' 'hands';
+Array W_Hat static table 'hat' 'brim' 'felt' 'hole' 'holes' 'thread' 'hem';
+Array W_Books static table 'book' 'books' 'shelf' 'atlas' 'atlases' 'map' 'maps';
+Array W_MidWay static table 'arch' 'archway' 'brick' 'bricks' 'passage' 'scratch';
+Array W_Glass static table 'glass' 'eleventh' 'empty' 'pint' 'missing' 'thumbprint' 'print' 'ball';
+
+! ---- Helpers -----------------------------------------------------------------
+
+[ Award;
+	score = score + 5;
+];
+
+[ GoWay p_dir;
+	PerformAction(##Go, FAKE_N_OBJ + p_dir - 1);
+	rtrue;
+];
+
+[ Underneath;           ! anywhere past the cellar arch
+	if(location == PassA or PassB or PassC or Middle) rtrue;
+	rfalse;
+];
+
+[ Way;                  ! the gentleman's way home from here
+	if(location == PassA) return 3;
+	if(location == PassB) return 1;
+	return 4;
+];
+
+[ WayName;
+	return direction_name_array-->(Way());
+];
+
+! ---- Taproom -----------------------------------------------------------------
+
+Object Taproom "Taproom"
+	with
+		description [;
+			print "The chairs are up on the tables and the fire has burned down to red. Mrs Naxby
+				stands behind the bar with ten clean glasses, a cloth over her shoulder and a
+				drawer at her elbow. The street is south, and a small room called the snug is
+				east. ";
+			if(CellarDoor has open) print "The cellar door stands open in the north wall";
+			else print "The cellar door is in the north wall";
+			print ", and the paint on its frame has been scraped off in two places, high up.^";
+			if(Glass in player) "^Mrs Naxby looks at the glass in your hand, and then at the end of the row.";
+		],
+		n_to CellarWay,
+		d_to CellarWay,
+		e_to Snug,
+		s_to StreetWay,
+		out_to StreetWay,
+		cant_go "The cellar door is north, the snug is east and the street is south.";
+
+[ CellarWay;
+	if(CellarDoor has open) return Cellar;
+	if(Key in player) "The cellar door is locked, and you are holding the key.";
+	<<Open CellarDoor>>;
+];
+
+[ StreetWay;
+	"~Not on ten,~ says Mrs Naxby, without looking round.";
+];
+
+Object Naxby "Mrs Naxby" Taproom
+	with
+		parse_name [; return Words(W_Naxby); ],
+		description
+			"About sixty, with her sleeves rolled. She has the air of having been about sixty for
+			some time.",
+		life [;
+			Ask, Tell, Answer:
+				return NaxbyTopic();
+			Give, Show:
+				if(noun == Candle) "~You'll want that yourself,~ says Mrs Naxby.";
+				"~Hang on to it,~ says Mrs Naxby.";
+			Attack:
+				"She has put bigger than you out of that door.";
+			Bother:
+				"~Glass first,~ says Mrs Naxby.";
+			Order:
+				"~Orders are finished for the night,~ says Mrs Naxby.";
+		],
+	has animate female proper scenery;
+
+[ NaxbyTalk;
+	if(Glass in player)
+		"~That's the one,~ says Mrs Naxby. ~On the bar, if you would.~";
+	naxby_talks++;
+	if(naxby_talks == 1) {
+		print "~He'll have taken it home with him,~ says Mrs Naxby. ~The gentleman from the snug.
+			He goes by the cellar.";
+		if(Key hasnt general) print " The key is in the drawer.";
+		if(Candle hasnt on) print " You'll want a light.";
+		"~";
+	}
+	if(naxby_talks == 2)
+		"~He's no trouble,~ says Mrs Naxby. ~He stoops on the way up. Going home, he forgets.~ She
+		looks at the door frame.";
+	if(Candle hasnt on) return CandleTalk();
+	"~Ten,~ says Mrs Naxby.";
+];
+
+[ CandleTalk;
+	if(Candle has on) "~That will do,~ says Mrs Naxby.";
+	if(Candle has moved) "~Light that at the fire,~ says Mrs Naxby.";
+	"~There's a candle in the snug,~ says Mrs Naxby. ~Light it at the fire.~";
+];
+
+[ NaxbyTopic _i _w;
+	if(Glass in player) return NaxbyTalk();
+	for(_i = 0 : _i < consult_words : _i++) {
+		_w = WordValue(consult_from + _i);
+		switch(_w) {
+		'glass', 'glasses', 'eleven', 'missing', 'ten', 'bar':
+			"~Eleven went out,~ says Mrs Naxby. ~Ten came back.~";
+		'gentleman', 'man', 'him', 'he', 'customer', 'quiet', 'regular', 'hat', 'peg':
+			"~He's no trouble,~ says Mrs Naxby. ~He stoops on the way up. Going home, he forgets.~";
+		'scrape', 'scratch', 'mark', 'marks', 'frame', 'paint':
+			"~He stoops on the way up,~ says Mrs Naxby. ~Going home, he forgets. I've stopped
+			painting it.~";
+		'key', 'drawer', 'lock':
+			if(Key has general) "~It's the only one,~ says Mrs Naxby. ~Don't leave it down there.~";
+			"~In the drawer,~ says Mrs Naxby. ~It sticks.~";
+		'candle', 'light', 'lamp', 'dark', 'fire':
+			return CandleTalk();
+		'cellar', 'door', 'maze', 'arch', 'arches', 'passage', 'under', 'underneath',
+		'labyrinth', 'tavern', 'house':
+			"~It was here first,~ says Mrs Naxby. ~It seemed kinder to put something friendly on top.~";
+		'naxby', 'you', 'yourself', 'family', 'brother', 'sister':
+			"~Ask me when there are eleven,~ says Mrs Naxby.";
+		'husband':
+			"~He's in wine,~ says Mrs Naxby. She does not say whether this is a trade.";
+		'thread', 'sign', 'onion', 'cloth':
+			"~It isn't an onion,~ says Mrs Naxby.";
+		'hello', 'hi', 'home', 'street':
+			"~Evening,~ says Mrs Naxby. ~You can go when there are eleven.~";
+		}
+	}
+	"~I couldn't say,~ says Mrs Naxby, and wipes a part of the bar that was clean already.";
+];
+
+Object Bar "bar" Taproom
+	with
+		parse_name [; return Words(W_Bar); ],
+		description
+			"Dark oak, wiped so often that it dips in the middle. Ten glasses stand along it in a row,
+			with room at the end for one more.",
+		before [;
+			Receive:
+				"~Glasses only,~ says Mrs Naxby.";
+			Search:
+				<<Examine self>>;
+			Climb, Enter:
+				"~That side is for customers,~ says Mrs Naxby. ~This side is for me.~";
+		],
+	has scenery supporter;
+
+Object Drawer "drawer" Taproom
+	with
+		name 'drawer' 'knob' 'elbow',
+		description [;
+			print "A shallow drawer with a brass knob. It is ";
+			if(self hasnt open) "shut.";
+			if(Key in self) "open, and there is a key in it.";
+			"open, and empty.";
+		],
+		capacity 1,
+		before [;
+			Pull:
+				<<Open self>>;
+			Push:
+				<<Close self>>;
+			Receive:
+				if(noun ~= Key) "It is a shallow drawer. It was made for one key.";
+			Unlock:
+				"It is not locked. It only sticks.";
+		],
+		after [;
+			Open:
+				if(Key in self) "The drawer sticks, then gives. There is a key in it.";
+				"The drawer sticks, then gives. It is empty.";
+		],
+	has scenery container openable;
+
+Object Key "key" Drawer
+	with
+		name 'key' 'iron',
+		description "An iron key as long as your hand. It has been oiled lately.",
+		article "an iron",
+		after [;
+			Take:
+				if(self has general) rfalse;
+				give self general;
+				Award();
+				if(keep_silent) rtrue;
+				"You take the key. It is heavier than it looks.";
+		];
+
+Object Cloth "cloth" Taproom
+	with
+		parse_name [; return Words(W_Cloth); ],
+		description "A clean bar cloth, darned at one corner in red thread.",
+		before [;
+			Take:
+				"She is using it.";
+		],
+	has scenery;
+
+Object TenGlasses "ten glasses" Taproom
+	with
+		parse_name [ _w _n;
+			while(true) {
+				_w = NextWord();
+				if(_w == 'ten' or 'clean' or 'glasses' or 'thread' or 'sign' or 'onion' or 'ball'
+					or 'gap' or 'others' or 'engraving' || (_w == 'glass' && Glass notin player)) _n++;
+				else return _n;
+			}
+		],
+		article "the",
+		description
+			"Ten pint glasses, upside down, with a gap at the end of the row. Each is engraved with a
+			ball of thread, which is the sign of the house. Strangers take it for an onion.",
+		before [;
+			Rub:
+				"They are the cleanest things in the room.";
+			Take, Push, Pull, Turn, Attack, Receive:
+				"~Those are counted,~ says Mrs Naxby.";
+		],
+	has scenery pluralname;
+
+Object CellarDoor "cellar door" Taproom
+	with
+		parse_name [; return Words(W_CellarDoor); ],
+		description [;
+			print "Green paint and good hinges. ";
+			if(self has open) "It is open, and stone stairs go down behind it.";
+			"It is locked.";
+		],
+		before [;
+			Open:
+				if(self has open) "It is open already.";
+				if(Key in player) return UnlockCellar();
+				if(Key has general) "It is locked, and you have put the key down somewhere.";
+				print "It is locked. Mrs Naxby looks at the drawer";
+				if(Drawer has open) ", which is open.";
+				".";
+			Unlock:
+				if(self hasnt open && second ~= Key)
+					"~The key,~ says Mrs Naxby, ~is the one shaped like a key.~";
+				<<Open self>>;
+			Close, Lock:
+				if(self hasnt open) "It is locked as it is.";
+				"~Leave it,~ says Mrs Naxby. ~There's someone still to come back.~";
+			Enter, Climb:
+				return GoWay(1);
+			Attack, Push, Pull:
+				if(self hasnt open) "~There is a key,~ says Mrs Naxby.";
+			Knock:
+				if(self hasnt open) "You knock, and wait. It is a long way down.";
+				"It is open.";
+			Search:
+				if(self has open) "Stone stairs, going down.";
+		],
+	has scenery;
+
+[ UnlockCellar;
+	give CellarDoor open;
+	Award();
+	"The key turns without a sound, and the door swings in on a flight of stone stairs.^^~Mind your
+	head,~ says Mrs Naxby. ~He never does.~";
+];
+
+Object Frame "door frame" Taproom
+	with
+		parse_name [ _w _n _core;
+			while(true) {
+				_w = NextWord();
+				if(_w == 'frame' or 'paint' or 'scrape' or 'scratch'
+					or 'mark' or 'marks' or 'lintel' or 'patch' or 'patches' or 'places') _core = true;
+				else if(_w ~= 'door' or 'cellar' or 'bare' or 'two') break;
+				_n++;
+			}
+			if(_core) return _n;
+			return 0;
+		],
+		description
+			"Two bare patches, about a yard apart and well above your head. The paint has been touched
+			up more than once, and scraped off again.",
+		before [;
+			Follow:
+				return GoWay(1);
+			Touch:
+				"You cannot reach that high.";
+		],
+	has scenery;
+
+Object StreetDoor "street door" Taproom
+	with
+		parse_name [ _w _n _core;
+			while(true) {
+				_w = NextWord();
+				if(_w == 'street' or 'front' or 'outside') _core = true;
+				else if(_w ~= 'door') break;
+				_n++;
+			}
+			if(_core) return _n;
+			return 0;
+		],
+		description "Shut, but not bolted. It is waiting for eleven, like everybody else.",
+		before [;
+			Open, Enter, Unlock, Pull, Push, Lock, Close:
+				return StreetWay();
+		],
+	has scenery;
+
+Object Fire "fire" Taproom
+	with
+		parse_name [; return Words(W_Fire); ],
+		description "Hardly a fire any more, but there is enough red in it to light a candle by.",
+		before [;
+			Burn, Touch, Push:
+				"It is doing what it can.";
+			Extinguish:
+				"It is seeing to that by itself.";
+			Search:
+				<<Examine self>>;
+			Receive, ThrownAt:
+				if(noun == Candle) <<Burn Candle>>;
+				"~Not in the fire,~ says Mrs Naxby.";
+		],
+	has scenery container open;
+
+Object Chairs "chairs" Taproom
+	with
+		parse_name [; return Words(W_Chairs); ],
+		description
+			"The chairs are upside down with their legs in the air, which is how a tavern says good
+			night.",
+		before [;
+			Take, Enter, Climb, Pull, Push, Turn:
+				"~They've only just gone up,~ says Mrs Naxby.";
+		],
+	has scenery pluralname;
+
+Object TapLamp "lamp" Taproom
+	with
+		name 'lamp' 'oil',
+		description "An oil lamp over the bar. It is the last one lit.",
+		before [;
+			Examine: ;
+			default:
+				"~That goes out last,~ says Mrs Naxby.";
+		],
+	has scenery;
+
+Object SnugDoorway "snug" Taproom
+	with
+		name 'snug' 'doorway',
+		description "A small room through the east doorway, for people who prefer not to be looked at.",
+		before [;
+			Enter, Search:
+				return GoWay(3);
+		],
+	has scenery;
+
+! He is talked about in both upstairs rooms, so he can be asked after in both.
+
+Object GentGone "quiet gentleman"
+	with
+		parse_name [; return Words(W_GentGone); ],
+		description "He has gone home, by the cellar door, and taken his glass with him.",
+		found_in Taproom Snug,
+		before [;
+			Examine: ;
+			Follow:
+				if(location == Taproom) return GoWay(1);
+				"He went by the cellar door, which is in the taproom.";
+			default:
+				"He has gone home.";
+		],
+		life "He has gone home.",
+	has scenery animate;
+
+Object Walls "wall"
+	with
+		name 'wall' 'walls' 'ceiling' 'window',
+		description [;
+			if(location == Cellar) "Stone as far as the arch, and brick after it.";
+			if(location == Middle) "Brick, under several coats of whitewash.";
+			"Plaster, gone the colour of pipe smoke.";
+		],
+		found_in Taproom Snug Cellar Middle,
+	has scenery;
+
+! ---- Snug --------------------------------------------------------------------
+
+Object Snug "Snug"
+	with
+		description
+			"One table, one bench and no window. The quiet gentleman has it to himself every night. He
+			has left a wet ring on the table, and the hat peg has been moved up to a height that suits
+			nobody else. The taproom is west.",
+		w_to Taproom,
+		out_to Taproom,
+		cant_go "The only way out is west, to the taproom.";
+
+Object Candle "candle" Snug
+	with
+		parse_name [; return Words(W_Candle); ],
+		short_name [;
+			if(self has on) print "lit ";
+			print "candle";
+			rtrue;
+		],
+		initial "A candle in a bottle has been left on the table. It has gone out.",
+		description [;
+			print "A stub of candle in the neck of a green bottle. ";
+			if(self hasnt on) "It is not lit.";
+			if(Underneath())
+				"The flame stands up quite straight. There is no draught down here to go by.";
+			"It burns with a small, straight flame.";
+		],
+		before [;
+			Burn, SwitchOn:
+				if(self has on) "It is lit already.";
+				if(location ~= Taproom)
+					"There is nothing here to light it with. The fire in the taproom is not quite out.";
+				move self to player;
+				give self on moved;
+				Award();
+				"You hold the wick to the red of the fire until it catches.";
+			Extinguish, SwitchOff:
+				if(self hasnt on) "It is out already.";
+				if(Underneath()) "Not down here.";
+				"You would only have to light it again.";
+			Drop, Insert, PutOn, ThrowAt, Transfer, Give:
+				if(self notin player) rfalse;
+				if(action == ##Insert or ##PutOn or ##ThrowAt or ##Transfer && second == Fire)
+					<<Burn self>>;
+				if(Underneath()) "You think about the dark, and keep hold of it.";
+			Attack:
+				"It is the only one.";
+			Receive:
+				"The candle is in the way.";
+			Empty, Drink:
+				"There has been nothing in the bottle but wax for years.";
+			Open, Pull:
+				"The wax has settled the question.";
+		],
+		after [;
+			Take:
+				if(keep_silent) rfalse;
+				"You take the candle, bottle and all.";
+		];
+
+Object SnugTable "table" Snug
+	with
+		name 'table',
+		description [;
+			print "A small round table with a wet ring on it";
+			if(Candle in location && Candle hasnt moved) " and a candle in a bottle.";
+			".";
+		],
+		before [;
+			Search:
+				<<Examine self>>;
+			Receive:
+				<<Drop noun>>;
+		],
+	has scenery supporter;
+
+Object Ring "wet ring" Snug
+	with
+		name 'ring' 'wet' 'stain' 'glass',
+		description "Where a glass stood, until not long ago. The glass is not here.",
+		before [;
+			Take:
+				"That is only where the glass was.";
+			Rub:
+				"You rub at it. Under tonight's ring is last night's, and so on down.";
+		],
+	has scenery;
+
+Object Bench "bench" Snug
+	with
+		name 'bench' 'seat' 'strap',
+		description "Oak, with an iron strap bolted underneath, where he sits.",
+		before [;
+			Enter:
+				"You have been on your feet all night, and it is safer to stay on them.";
+			Receive:
+				<<Drop noun>>;
+		],
+	has scenery supporter;
+
+Object Peg "hat peg" Snug
+	with
+		name 'hat' 'peg' 'hook' 'holes',
+		description
+			"It has been moved up the wall twice. The old holes are still there, at the height for
+			ordinary hats.",
+		before [;
+			Touch, Take, Pull:
+				"You cannot reach that high.";
+		],
+	has scenery;
+
+Object SnugWay "taproom" Snug
+	with
+		name 'taproom' 'doorway' 'door',
+		description "The taproom is back through the doorway, to the west.",
+		before [;
+			Enter, Search:
+				return GoWay(4);
+			Open, Close:
+				"It is only a doorway.";
+		],
+	has scenery;
+
+! ---- Cellar ------------------------------------------------------------------
+
+Object Cellar "Cellar"
+	with
+		description
+			"Barrels stand along both walls, each with a date chalked on it. Stairs go up to the
+			taproom. In the north wall is a brick arch, a good deal older than the tavern, with the
+			same two scrapes high up on it.",
+		u_to Taproom,
+		s_to Taproom,
+		out_to Taproom,
+		n_to [;
+			if(Candle notin player) {
+				if(Candle has on) "You have left the candle behind, and it is dark past the arch.";
+				if(Candle has moved) "It is dark past the arch, and you have put the candle down.";
+				"It is dark past the arch. Somebody left a candle in the snug.";
+			}
+			if(Candle hasnt on)
+				"It is dark past the arch, and the candle is not lit. There is still some red in the fire
+				upstairs.";
+			return PassA;
+		],
+		cant_go "The stairs go up. The arch is north.";
+
+Object Barrels "barrels" Cellar
+	with
+		parse_name [; return Words(W_Barrels); ],
+		description
+			"Stout on one side, bitter on the other, and a date on every lid. One of them only says NOT
+			YET.",
+		before [;
+			Drink, Open, Take, Push, Pull, Turn, Attack, Search:
+				"The beer is served upstairs, by Mrs Naxby, until closing time.";
+			Knock:
+				"Full.";
+			Receive:
+				<<Drop noun>>;
+		],
+	has scenery pluralname supporter;
+
+Object CellarArch "brick arch" Cellar
+	with
+		parse_name [; return Words(W_CellarArch); ],
+		description
+			"The two scrapes are side by side, about a yard apart and higher than you can reach. Nobody
+			carries a barrel that high.",
+		before [;
+			Enter, Climb, Follow:
+				return GoWay(1);
+			Search:
+				"Brick, and then dark.";
+			Touch:
+				"You cannot reach that high.";
+		],
+	has scenery;
+
+Object Stairs "stairs" Cellar
+	with
+		parse_name [; return Words(W_Stairs); ],
+		description
+			"Fourteen stone steps, hollowed in the middle. The door at the top is open, and you can see
+			the light of the taproom.",
+		before [;
+			Enter, Climb, Follow:
+				return GoWay(5);
+			Close, Lock:
+				"You will want the way back clear.";
+			Open:
+				"It is open already.";
+		],
+	has scenery pluralname;
+
+! ---- Under the cellar: three rooms, all the same ------------------------------
+
+[ PassageText;
+	print "A square room of brick, with an arch in each wall: north, south, east and west. Beyond every
+		arch is another square room of brick. Whoever built this had one idea and a great many
+		bricks.^^";
+	if(location == PassA) {
+		print "The light of the cellar shows in the south arch. ";
+		if(arches_seen) "The scratches are over the east one.";
+		"From the middle of the room the others all look the same.";
+	}
+	if(arches_seen) "The scratches are over the ", (string) WayName(), " arch.";
+	"From the middle of the room they all look the same.";
+];
+
+[ ArchN; return TakeArch(1); ];
+[ ArchS; return TakeArch(2); ];
+[ ArchE; return TakeArch(3); ];
+[ ArchW; return TakeArch(4); ];
+
+[ TakeArch p_dir;
+	if(p_dir == Way()) {
+		if(location == PassA) {
+			print "This passage runs straight.^^";
+			return PassB;
+		}
+		if(location == PassB) {
+			print "Straight again.^^";
+			return PassC;
+		}
+		print "Straight again, and then there is carpet.^^";
+		return Middle;
+	}
+	if(location == PassA && p_dir == 2) return Cellar;
+	if(location == PassC && p_dir == 2) return PassB;
+	if(location ~= PassB || p_dir ~= 4) {
+		wrong_turns++;
+		print "The passage turns a corner, then another, then another, and lets you out where you can see
+			the light of the cellar.";
+		if(arches_seen) print " There were no scratches over that arch.";
+		else if(wrong_turns == 2)
+			print " The gentleman does this every night, after four pints, and gets home. He must leave
+				something to go by.";
+		else if(wrong_turns > 2)
+			print " It might be worth a closer look at the arches.";
+		print "^^";
+	}
+	return PassA;
+];
+
+Object PassA "Under the Cellar"
+	with
+		description PassageText, cant_go ONLY_ARCHES,
+		n_to ArchN, s_to ArchS, e_to ArchE, w_to ArchW, out_to Cellar, u_to Cellar;
+
+Object PassB "Under the Cellar"
+	with
+		description PassageText, cant_go ONLY_ARCHES,
+		n_to ArchN, s_to ArchS, e_to ArchE, w_to ArchW;
+
+Object PassC "Under the Cellar"
+	with
+		description PassageText, cant_go ONLY_ARCHES,
+		n_to ArchN, s_to ArchS, e_to ArchE, w_to ArchW;
+
+Object Arches "arches"
+	with
+		parse_name [ _w _n _core _dir;
+			while(true) {
+				_w = NextWord();
+				switch(_w) {
+				'arch', 'arches', 'archway', 'passage', 'tunnel', 'brick', 'bricks', 'wall',
+				'walls', 'ceiling', 'dust', 'opening', 'doorway', 'top', 'room', 'cellar':
+					_core = true;
+				'scratch', 'scrape', 'mark', 'marks':
+					_core = true;
+					if(arches_seen) _dir = Way();
+				'north', 'n//': _dir = 1;
+				'south', 's//': _dir = 2;
+				'east', 'e//':  _dir = 3;
+				'west', 'w//':  _dir = 4;
+				'four', 'square', 'two', 'other', 'each', 'light': ;
+				default:
+					if(_core == false) return 0;
+					arch_dir = _dir;
+					return _n;
+				}
+				_n++;
+			}
+		],
+		found_in PassA PassB PassC,
+		description [;
+			if(arch_dir) {
+				if(arch_dir == Way()) {
+					arches_seen = true;
+					"Two scratches in the brick, side by side, about a yard apart and higher than you can
+					reach.";
+				}
+				if(location == PassA && arch_dir == 2) "That one goes back to the cellar.";
+				"Old dust, all the way up. Nothing has disturbed it.";
+			}
+			if(arches_seen)
+				"The ", (string) WayName(), " arch has two scratches over it. The rest have only dust.";
+			arches_seen = true;
+			"You hold the candle up to each of them in turn. Three are furred with old dust. Over the ",
+			(string) WayName(), " one, higher than you can reach, there are two scratches in the brick, about a
+			yard apart. You have seen those before.";
+		],
+		before [;
+			Enter, Climb:
+				if(arch_dir) return GoWay(arch_dir);
+				"Which one? North, south, east or west.";
+			Follow:
+				if(arches_seen) return GoWay(Way());
+				<<Examine self>>;
+			Search:
+				if(arch_dir) "Another square room of brick.";
+				<<Examine self>>;
+			Touch:
+				"The brick is dry and quite smooth. The tops of the arches are out of reach.";
+			Rub:
+				"Somebody may need that.";
+			Attack:
+				"It has been here longer than you have.";
+		],
+	has scenery pluralname;
+
+! ---- The Middle --------------------------------------------------------------
+
+Object Middle "The Middle"
+	with
+		initial [;
+			if(self has general) rtrue;
+			give self general;
+			himobj = Gentleman;
+			Award();
+		],
+		description
+			"The bricks stop here, and somebody has made the best of it. There is a rug, a lamp, a shelf
+			of books, and an armchair a good deal wider than any of the arches. The quiet gentleman is
+			asleep in it with his hat on. The way out is east.",
+		e_to MiddleWay,
+		out_to MiddleWay,
+		cant_go "The only way out is east.",
+	has proper;
+
+[ MiddleWay;
+	if(Glass notin player) "You are nearly through the arch when you remember what you came for.";
+	print "You go back the way you came: three rooms, three arches, nobody else about. The cellar is
+		where you left it.^^";
+	return Cellar;
+];
+
+Object Gentleman "quiet gentleman" Middle
+	with
+		parse_name [; return Words(W_Gentleman); ],
+		description
+			"A very broad man in a good dark suit, fast asleep. His hands are folded on his waistcoat. He
+			has kept his hat on, and it is not the sort that comes off easily.",
+		life [;
+			Bother, Attack:
+				"You were sent for a glass.";
+			default:
+				"He is asleep.";
+		],
+		before [;
+			Touch, Push, Pull, Turn, Rub:
+				"You were sent for a glass.";
+		],
+	has animate scenery;
+
+Object Hat "hat" Middle
+	with
+		parse_name [; return Words(W_Hat); ],
+		description
+			"Black felt, well brushed. Two holes have been cut in it, one on each side, and hemmed in red
+			thread by somebody who took trouble.",
+		before [;
+			Take, Touch, Pull:
+				"You get as far as the brim, and think better of it.";
+		],
+	has scenery;
+
+Object Armchair "armchair" Middle
+	with
+		name 'armchair' 'chair' 'arm' 'seat',
+		description "It must have been built in here. There is no other way to account for it.",
+		before [;
+			Enter:
+				"It is taken.";
+			Search:
+				if(Glass in Middle) "An empty glass, balanced on the arm.";
+		],
+	has scenery;
+
+Object Rug "rug" Middle
+	with
+		name 'rug' 'carpet' 'wool' 'mat',
+		description
+			"Knitted, in red wool, all in one length. You look for the place where a new ball was started,
+			and cannot find it.",
+	has scenery;
+
+Object Books "books" Middle
+	with
+		parse_name [; return Words(W_Books); ],
+		description
+			"Atlases, mostly. The one in the middle has been read more than the rest, and falls open by
+			itself at a map of a very large plain.",
+		before [;
+			Open, Search, Consult:
+				<<Examine self>>;
+		],
+	has scenery pluralname;
+
+Object MidLamp "lamp" Middle
+	with
+		name 'lamp',
+		description "Turned low, and kept filled.",
+		before [;
+			Extinguish, SwitchOff:
+				"He may want it later.";
+			Burn, SwitchOn:
+				"It is lit.";
+		],
+	has scenery;
+
+Object MidWay "arch" Middle
+	with
+		parse_name [; return Words(W_MidWay); ],
+		description "There are no scratches on this side. On the way up, he remembers to stoop.",
+		before [;
+			Enter, Follow:
+				return GoWay(3);
+		],
+	has scenery;
+
+Object Glass "eleventh glass" Middle
+	with
+		parse_name [; return Words(W_Glass); ],
+		article "the",
+		initial "An empty glass is balanced on the arm of the chair.",
+		description
+			"A pint glass, engraved with a ball of thread. It is empty, and there is a large thumbprint on
+			the side.",
+		before [;
+			Drop, PutOn, Insert, Give, Show, ThrowAt, Transfer:
+				if(self notin player) rfalse;
+				if(location ~= Taproom) {
+					if(action == ##Show) rfalse;
+					"You have come a long way for it. You hold on.";
+				}
+				if(multiple_objects-->0 > 1) "~One thing at a time,~ says Mrs Naxby.";
+				if(action == ##ThrowAt || second == Fire or Drawer)
+					"~On the bar,~ says Mrs Naxby.";
+				return LastScene();
+			Attack:
+				"Then it would be ten again.";
+			Drink, Fill, Empty:
+				"It is empty. He saw to that.";
+			Rub:
+				"Mrs Naxby will want to do that herself.";
+			Receive:
+				"It is going back as it is.";
+		],
+		after [;
+			Take:
+				Award();
+				if(keep_silent) rtrue;
+				"You lift the glass off the arm of the chair.^^~Straight on,~ says the gentleman, quite
+				clearly, without waking.";
+		];
+
+[ LastScene;
+	move Glass to Bar;
+	Award();
+	notify_mode = false;    ! nothing comes after the last line
+	deadflag = GS_WIN;
+	"Mrs Naxby rubs a large thumbprint off the glass and sets it down at the end of the row.
+	~Eleven,~ she says.^^She bolts the street door. The cellar door she leaves on the latch.^^~You'll
+	be wondering about him,~ she says, turning down the lamp. ~He's my brother. There was never any
+	harm in him. He was only ever badly housed.~";
+];
+
+! ---- Beginning ---------------------------------------------------------------
+
+[ Initialise;
+	lookmode = 2;
+	herobj = Naxby;
+	selfobj.description = "Tired, clean-handed, and one glass away from going home.";
+	Banner();
+	print "^Eleven glasses went out tonight and ten have come back. Mrs Naxby has washed them, dried them
+		and counted them twice. ~I don't lock up on ten,~ she says, and looks at you, because it is your
+		first night and there is nobody else to look at.^^
+		Find the eleventh glass and bring it back to the bar. Then you can go home.^^
+		[New to this? Type a short command and press Enter: LOOK, EXAMINE BAR, OPEN DRAWER, TAKE KEY,
+		TALK TO MRS NAXBY. To walk, type NORTH, or just N. INVENTORY, or I, lists what you are carrying.
+		If you are stuck, type HINT.]^^";
+	return 2;
+];
+
+! ---- Extra verbs -------------------------------------------------------------
+
+[ TalkSub;
+	if(noun == 0) {
+		if(location == Taproom) noun = Naxby;
+		else if(location == Middle) noun = Gentleman;
+		else "There is nobody here but you.";
+	}
+	if(noun == Naxby) { NaxbyTalk(); rtrue; }
+	if(noun == Gentleman) "He is asleep.";
+	if(noun == player) return MSG_TELL_PLAYER;
+	"There is no reply.";
+];
+
+[ KnockSub; "It is as solid as it looks."; ];
+
+[ BurnSub; "It is better unburnt."; ];
+
+[ ExtinguishSub; "That is not alight."; ];
+
+[ EmptySub; "There is nothing in it to speak of."; ];
+
+[ FollowSub; "It is not going anywhere."; ];
+
+[ BotherSub;
+	if(RunLife(noun, ##Bother) == false) "Not while you are working.";
+];
+
+[ UseSub;
+	if(noun == Key && location == Taproom && Key in player) noun = CellarDoor;
+	if(noun == CellarDoor or Drawer) <<Open noun>>;
+	if(noun == Candle && Candle hasnt on) <<Burn Candle>>;
+	"Say what you want to do with it: OPEN it, TAKE it, EXAMINE it.";
+];
+
+! Things people type that need an answer but not an action of their own.
+
+[ IdleSub;
+	switch(verb_word) {
+	'buy', 'order', 'drink', 'sip', 'taste':
+		print_ret (string) PAST_CLOSING;
+	'count':
+		if(location ~= Taproom) "There is one of everything, more or less.";
+		if(Glass in player) "Ten on the bar, and one in your hand.";
+		"Ten. You count them again, and she is right.";
+	'damn', 'fuck', 'shit':
+		"Worse has been said in here tonight.";
+	'duck', 'stoop':
+		"You are not tall enough for it to matter.";
+	'return', 'back', 'go', 'walk', 'run':
+		"Type a direction: NORTH, SOUTH, EAST, WEST, UP or DOWN.";
+	'sit', 'sleep':
+		"Not until there are eleven.";
+	'think':
+		"Eleven went out. Ten came back.";
+	'yes', 'no':
+		"Noted.";
+	}
+	"Nothing comes of it.";
+];
+
+[ AboutSub;
+	"One Glass Short. An interactive story, written in Inform 6 with the PunyInform library.";
+];
+
+[ HelpSub;
+	print "LOOK describes the room again. EXAMINE, or X, looks at one thing in it. TAKE, DROP, OPEN,
+		UNLOCK and LIGHT do what they say, and you can PUT one thing ON another. N, S, E, W, UP and DOWN
+		walk. TALK TO people, or ASK them ABOUT things. INVENTORY, or I, lists what you are
+		carrying.^^";
+	HintSub();
+];
+
+! One line to nudge; ask again at the same point and you get the command.
+
+[ HintSub _stage _again;
+	_stage = HintStage();
+	if(_stage == last_hint) _again = true;
+	last_hint = _stage;
+	if(_again) {
+		switch(_stage) {
+		1: "Type OPEN DRAWER, then TAKE KEY.";
+		2: "In the taproom, type UNLOCK DOOR WITH KEY.";
+		3: "The snug is EAST of the taproom. Go there and type TAKE CANDLE.";
+		4: "In the taproom, type LIGHT CANDLE.";
+		5: "Go DOWN from the taproom, then NORTH.";
+		6: "Type EXAMINE ARCHES, and go through the one with the scratches over it.";
+		7: "Type LOOK to see where the scratches are, then go that way.";
+		8: "Type TAKE GLASS.";
+		9: "Type EAST, then UP, then PUT GLASS ON BAR.";
+		10: "Go back through the rooms you have been in. LOOK lists anything left lying about.";
+		}
+	}
+	switch(_stage) {
+	1: print "The gentleman went home by the cellar door, and that is locked. Mrs Naxby is a tidy woman,
+		with one drawer.";
+	2: print "You have a key. There is a locked door in the taproom.";
+	3: print "It will be dark under the cellar. Somebody left a candle in the snug.";
+	4: print "The candle is no use until it is lit, and the taproom fire is not quite out.";
+	5: print "You have a light. The gentleman went under the arch in the cellar.";
+	6: print "He finds his way home through here every night. Think of what he does to door frames.";
+	7: print "He walks under the same arches every night, and forgets to stoop.";
+	8: print "He is asleep, and what you came for is on the arm of his chair.";
+	9: print "Mrs Naxby is waiting for that. Her bar is up in the taproom.";
+	10: print "You put something down that you need.";
+	}
+	if(hint_explained == false) {
+		hint_explained = true;
+		print " (For something plainer, type HINT again.)";
+	}
+	new_line;
+];
+
+[ HintStage;
+	if(Glass in player) return 9;
+	if(location == Middle) return 8;
+	if(Underneath()) {
+		if(arches_seen) return 7;
+		return 6;
+	}
+	if(CellarDoor hasnt open) {
+		if(Key in player) return 2;
+		if(Key has general && Key notin Drawer) return 10;
+		return 1;
+	}
+	if(Candle notin player) {
+		if(Candle has moved) return 10;
+		return 3;
+	}
+	if(Candle hasnt on) return 4;
+	return 5;
+];
+
+! ---- Extra grammar -----------------------------------------------------------
+
+Verb meta 'hint' 'hints' 'clue'
+	*                                           -> Hint;
+Verb meta 'help' 'commands' 'verbs'
+	*                                           -> Help;
+Verb meta 'about' 'credits' 'info'
+	*                                           -> About;
+
+Verb 'talk' 'chat' 'greet' 'hello' 'hi'
+	*                                           -> Talk
+	* noun                                      -> Talk
+	* 'to'/'with' noun                          -> Talk
+	* 'to'/'with' creature 'about' topic        -> Ask;
+Extend only 'speak' first
+	* 'to'/'with' noun                          -> Talk
+	* 'to'/'with' creature 'about' topic        -> Ask;
+Extend 'ask' first
+	* creature 'for' topic                      -> Ask;
+Extend 'ask'
+	* creature                                  -> Talk;
+Extend 'tell'
+	* creature                                  -> Talk;
+
+Verb 'knock' 'tap'
+	* noun                                      -> Knock
+	* 'on'/'at' noun                            -> Knock;
+Verb 'light' 'burn'
+	* noun                                      -> Burn
+	* noun 'with'/'at'/'from'/'in'/'on' noun    -> Burn;
+Verb 'extinguish' 'douse' 'snuff' 'blow'
+	* noun                                      -> Extinguish
+	* 'out' noun                                -> Extinguish
+	* noun 'out'                                -> Extinguish;
+Verb 'empty' 'pour'
+	* noun                                      -> Empty;
+Verb 'wake' 'kiss' 'hug' 'thank'
+	* creature                                  -> Bother
+	* 'up' creature                             -> Bother
+	* creature 'up'                             -> Bother;
+Verb 'follow'
+	* noun                                      -> Follow;
+Verb 'use'
+	* noun                                      -> Use
+	* noun 'on'/'with'/'in' noun                -> Use;
+
+Extend 'unlock'
+	* noun                                      -> Open;
+Extend 'lock'
+	* noun                                      -> Lock;
+
+Extend 'put' first
+	* 'out' noun                                -> Extinguish
+	* noun 'out'                                -> Extinguish
+	* 'down' multiheld                          -> Drop
+	* multiheld 'down'                          -> Drop
+	* held 'back'                               -> Drop
+	* held 'with' noun                          -> PutOn;
+Verb 'return' 'bring' 'hand' 'deliver'
+	*                                           -> Idle
+	* held                                      -> Drop
+	* held 'to' creature                        -> Give
+	* held 'to' noun                            -> PutOn
+	* creature held                             -> Give reverse;
+
+Verb 'walk' 'run' = 'go';
+Extend 'go'
+	* 'to'/'through'/'into'/'under'/'behind' noun -> Enter
+	* 'down'/'up' noun                          -> Enter
+	* 'back'                                    -> Idle
+	* 'home'                                    -> Exit;
+Extend 'look'
+	* 'under'/'behind'/'through' noun           -> Search
+	* 'up'/'down' noun                          -> Search
+	* 'around'                                  -> Look;
+Extend 'sit'
+	*                                           -> Idle
+	* 'down'                                    -> Idle;
+Verb 'sing' 'sleep' 'pray' 'think' 'buy' 'order' 'count' 'duck' 'stoop' 'back' 'yes' 'no' 'sorry' 'wave'
+		'swim' 'damn' 'fuck' 'shit'
+	*                                           -> Idle
+	* topic                                     -> Idle;
+Verb 'wash' 'dry' = 'rub';
+Verb 'taste' = 'drink';
+Extend 'drink'
+	* 'from' noun                               -> Drink
+	*                                           -> Idle
+	* topic                                     -> Idle;

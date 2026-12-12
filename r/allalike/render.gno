@@ -84,6 +84,9 @@ func (s *Story) record() string {
 	if s.Max == 0 {
 		return ""
 	}
+	if s.finished > 0 {
+		return ", finished " + plural(s.finished, "time")
+	}
 	return ", best score " + strconv.Itoa(s.best.Score) + " of " + strconv.Itoa(s.Max)
 }
 
