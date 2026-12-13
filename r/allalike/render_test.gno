@@ -13,6 +13,7 @@ func TestProse(t *testing.T) {
 		"One.\nTwo.":                        "One\\.  \nTwo\\.\n\n",
 		"You have:\n  A lamp\n\nIt is dark.": "You have:  \n\u2003A lamp\n\nIt is dark\\.\n\n",
 		"":                                  "\n\n",
+		"A line\n====":                     "A line  \n\\====\n\n",
 	} {
 		if got := prose(in); got != want {
 			t.Errorf("prose(%q) = %q, want %q", in, got, want)

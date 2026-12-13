@@ -128,7 +128,7 @@ func TestRefusals(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(ann))
 	file, _ := base64.StdEncoding.DecodeString(zorkFile)
 	for name, f := range map[string]func(){
-		"the same file twice":    func() { Publish(cross(cur), "Z", "Z", "Z", "", 0, file) },
+		"the same file twice":     func() { Publish(cross(cur), "Z", "Z", "Z", "", 0, file) },
 		"a file that is no story": func() { Publish(cross(cur), "Z", "Z", "Z", "", 0, []byte("hello")) },
 		"a story cut short":      func() { Publish(cross(cur), "Z", "Z", "Z", "", 0, file[:50000]) },
 		"no licence":             func() { Publish(cross(cur), "Z", "Z", "", "", 0, file[:99]) },
@@ -187,4 +187,38 @@ func TestPraxix(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(ann))
 	s := story(Publish(cross(cur), "Praxix", "Andrew Plotkin and Dannii Willis", "Public domain", "", 0, file))
 	expect(t, Render("p/"+key(s.root.ID)+"/all"), "All tests passed")
+}
+
+func TestWallLimits(cur realm, t *testing.T) {
+	shelve(cur)
+	testing.SetRealm(testing.NewUserRealm(bob))
+	id := Play(cross(cur), 1, "s", "bob")
+	for i := 0; i < maxOwn; i++ {
+		Leave(cross(cur), id, "go east")
+	}
+	if err := revive(func() { Leave(cross(cur), id, "go east") }); err == nil {
+		t.Error("a fourth note from one player was accepted")
+	}
+	expect(t, Map(1), `"text":"go east"`)
+}
+
+func TestIndexes(cur realm, t *testing.T) {
+	s := shelve(cur)
+	testing.SetRealm(testing.NewUserRealm(bob))
+	id := Play(cross(cur), 1, "w", "")
+	expect(t, Render("u/"+bob.String()), "#"+strconv.Itoa(id)+"]")
+	expect(t, Tree(s.ID, id-1, 5), `"id":`+strconv.Itoa(id)+`,`)
+	expect(t, Check(1, "n;n"), `"ok":true`, `"turns":2`)
+	expect(t, Check(9999, "n"), `"ok":false`, "no position 9999")
+	expect(t, Check(1, "quit;y;look"), `"ok":false`, "the story ends")
+	expect(t, Shelf(1, 1), `"id":1,`)
+	if strings.Contains(Shelf(1, 1), `"id":2,`) {
+		t.Error("Shelf ignored its limit")
+	}
+}
+
+func TestQuote(t *testing.T) {
+	if got := quote("a\"b\\c\nd\te\x01"); got != `"a\"b\\c\nd\u0009e\u0001"` {
+		t.Errorf("got %s", got)
+	}
 }

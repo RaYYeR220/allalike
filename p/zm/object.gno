@@ -26,10 +26,10 @@ func (m *Machine) rel(o, which int) int {
 
 func (m *Machine) setRel(o, which, v int) {
 	if m.ver == 3 {
-		m.mem[m.objs+o*9+4+which] = byte(v)
+		m.putByte(m.objs+o*9+4+which, v)
 		return
 	}
-	m.setWord(m.objs+o*14+6+which*2, v)
+	m.putWord(m.objs+o*14+6+which*2, v)
 }
 
 // remove detaches o, with everything in it, from its parent.
@@ -43,7 +43,10 @@ func (m *Machine) remove(o int) {
 	if c == o {
 		m.setRel(p, 2, next)
 	}
-	for c != 0 && c != o {
+	for n := 0; c != 0 && c != o; n++ {
+		if n > 0xffff {
+			fail("the object tree has a loop")
+		}
 		s := m.rel(c, 1)
 		if s == o {
 			m.setRel(c, 1, next)
@@ -133,9 +136,9 @@ func (m *Machine) putProp(o, p, v int) {
 		fail("put_prop on a missing property")
 	}
 	if n == 1 {
-		m.mem[at] = byte(v)
+		m.putByte(at, v)
 	} else {
-		m.setWord(at, v)
+		m.putWord(at, v)
 	}
 }
 

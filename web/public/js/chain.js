@@ -41,7 +41,8 @@ async function ask(call) {
 
 const json = async (call) => JSON.parse(await ask(call))
 
-export const shelf = () => json('Shelf()')
+export const shelf = (from = 1, n = 50) => json(`Shelf(${from}, ${n})`)
+export const check = (from, moves) => json(`Check(${from}, ${JSON.stringify(moves.join(';'))})`)
 export const at = (id) => json(`At(${id})`)
 export const line = (id) => json(`Line(${id})`)
 export const map = (story) => json(`Map(${story})`)

@@ -12,25 +12,33 @@ const (
 )
 
 // Run plays until the story wants input, ends, or has taken budget backward
-// jumps and calls. No story can loop without doing one or the other, so the
-// budget bounds the work of any story, including one written to never stop.
+// jumps, calls and restarts. No story can loop without doing one of them, so
+// the budget bounds the work of any story, including one written to never
+// stop.
 func (m *Machine) Run(budget int) (st Status) {
 	if m.status != Running && m.status != Budget {
 		return m.status
 	}
 	defer func() {
-		if r := recover(); r != nil {
-			m.status = Failed
-			m.err = "zm: illegal memory access"
-			if s, ok := r.(string); ok {
-				m.err = s
-			}
+		if m.status == Failed {
 			st = Failed
 		}
 	}()
+	defer m.recover()
 	m.status = Running
 	m.loop(budget)
 	return m.status
+}
+
+// recover turns a panic of the story's making into the Failed status.
+func (m *Machine) recover() {
+	if r := recover(); r != nil {
+		m.status = Failed
+		m.err = "zm: illegal memory access"
+		if s, ok := r.(string); ok {
+			m.err = s
+		}
+	}
 }
 
 // loop is the interpreter proper. Its shape follows GnoVM prices, measured in
@@ -333,6 +341,12 @@ func (m *Machine) loop(budget int) {
 				m.pc, m.sp, m.fp = pc, sp, fp
 				a, ok, act = m.rareShort(op)
 				pc, sp, fp, stk = m.pc, m.sp, m.fp, m.stk
+				if op == 0xb7 { // restart goes back, so it counts as a jump
+					left--
+					if left < 0 {
+						act = actStop
+					}
+				}
 			}
 			op = 0xff
 		}

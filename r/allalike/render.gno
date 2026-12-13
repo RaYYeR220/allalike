@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"gno.land/p/allalike/atlas"
+	"gno.land/p/allalike/zm"
 	"gno.land/p/nt/markdown/sanitize/v0"
 )
 
@@ -42,7 +43,11 @@ func Render(path string) string {
 	kind, rest := cut(path, "/")
 	switch kind {
 	case "":
-		return renderShelf()
+		page := 1
+		if q, err := url.ParseQuery(query); err == nil && q.Get("page") != "" {
+			page = number(q.Get("page"))
+		}
+		return renderShelf(page)
 	case "s":
 		return renderStory(story(number(rest)))
 	case "p":
@@ -62,13 +67,24 @@ func Render(path string) string {
 	return "# Nothing here\n\n" + link("Back to the shelf", "")
 }
 
-func renderShelf() string {
+// shelfPage is how many stories a page of the shelf shows. They are listed
+// in the order they were published, so the first page stays the first page.
+const shelfPage = 10
+
+func renderShelf(page int) string {
 	var b strings.Builder
 	b.WriteString("# Allalike\n\n")
 	b.WriteString("Text adventures that run on the chain. Type a command and this contract works out what happens next: " +
 		"it contains a Z-machine, the virtual machine Infocom designed in 1979 to run Zork.\n\n")
 	b.WriteString("No wallet is needed to play. Keep a position when you like where you are, and anyone can carry on from it.\n\n")
-	for _, s := range stories {
+	if page < 1 || (page-1)*shelfPage >= len(stories) && page > 1 {
+		panic("no such page")
+	}
+	from, to := (page-1)*shelfPage, page*shelfPage
+	if to > len(stories) {
+		to = len(stories)
+	}
+	for _, s := range stories[from:to] {
 		b.WriteString("## " + link(s.Title, "s/"+strconv.Itoa(s.ID)) + "\n\n")
 		b.WriteString(sanitize.InlineText(s.Blurb) + "\n\n")
 		b.WriteString(button("Play", "p/"+strconv.Itoa(s.root.ID), "note") + " ")
@@ -79,6 +95,13 @@ func renderShelf() string {
 	if len(stories) == 0 {
 		b.WriteString("The shelf is empty.\n\n")
 	}
+	if page > 1 {
+		b.WriteString(link("Earlier", "?page="+strconv.Itoa(page-1)) + " ")
+	}
+	if to < len(stories) {
+		b.WriteString(link("More stories", "?page="+strconv.Itoa(page+1)))
+	}
+	b.WriteString("\n\n")
 	b.WriteString("---\n\n" + link("How this works", "about") + "\n")
 	return b.String()
 }
@@ -119,9 +142,8 @@ func renderStory(s *Story) string {
 
 	b.WriteString("## Latest positions\n\n")
 	n := 0
-	positions.ReverseIterate("", "", func(_ string, v any) bool {
-		p := v.(*Position)
-		if p.Story == s && p.Parent != nil {
+	byStory.ReverseIterate(key(s.ID), key(s.ID)+"~", func(_ string, v any) bool {
+		if p := v.(*Position); p.Parent != nil {
 			b.WriteString("- " + p.line() + "\n")
 			n++
 		}
@@ -176,7 +198,7 @@ func (p *Position) where() string {
 func renderPosition(p *Position, moves []string) string {
 	s := p.Story
 	self := "p/" + strconv.Itoa(p.ID)
-	over, now := p.Over, turn{said: p.Said, room: p.Room, score: p.Score, name: ""}
+	over, now, broke := p.Over, turn{said: p.Said, room: p.Room, score: p.Score, name: ""}, ""
 	if r := s.room(p.Room); r != nil {
 		now.name = r.Name
 	}
@@ -194,6 +216,9 @@ func renderPosition(p *Position, moves []string) string {
 			moves = moves[:len(turns)]
 		}
 		over = !waiting(m)
+		if m.Status() == zm.Failed {
+			broke = m.Err()
+		}
 	}
 
 	var b strings.Builder
@@ -217,7 +242,9 @@ func renderPosition(p *Position, moves []string) string {
 		b.WriteString(typed(t.cmd) + prose(t.said))
 	}
 
-	if over {
+	if broke != "" {
+		b.WriteString("---\n\nThe story broke here: " + sanitize.InlineText(broke) + "\n\n")
+	} else if over {
 		b.WriteString("---\n\nThe story ends here. " + link("Start again", "p/"+strconv.Itoa(s.root.ID)) + "\n\n")
 	} else {
 		here := self
@@ -319,8 +346,8 @@ func renderRoom(s *Story, object int) string {
 func renderPlayer(a address) string {
 	out := link("Allalike", "") + "\n\n# " + sanitize.InlineText(a.String()) + "\n\n"
 	n := 0
-	positions.ReverseIterate("", "", func(_ string, v any) bool {
-		if p := v.(*Position); p.By == a && p.Parent != nil {
+	byPlayer.ReverseIterate(a.String(), a.String()+"~", func(_ string, v any) bool {
+		if p := v.(*Position); p.Parent != nil {
 			out += "- " + sanitize.InlineText(p.Story.Title) + " " + p.line() + "\n"
 			n++
 		}
@@ -369,6 +396,9 @@ func prose(s string) string {
 			b.WriteString("  \n")
 		}
 		text = strings.ReplaceAll(sanitize.InlineText(text), "|", "\\|") // no tables either
+		if text[0] == '=' {
+			text = "\\" + text // nor a heading made of the line above
+		}
 		b.WriteString(strings.Repeat("\u2003", indent) + text)
 		open = true
 	}

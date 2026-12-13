@@ -117,7 +117,7 @@ func New(story []byte, seed uint32) (*Machine, error) {
 	}
 	if m.ver >= 5 {
 		if a := m.word(0x34); a != 0 {
-			m.alpha = string(m.mem[a:a+52]) + " \n" + string(m.mem[a+54:a+78])
+			m.alpha = printable(m.mem[a:a+52]) + " \n" + printable(m.mem[a+54:a+78])
 		}
 	}
 	m.out = make([]byte, 0, 1024)
@@ -141,6 +141,10 @@ func Check(story []byte) error {
 	}
 	// The header holds the length in units of 2, 4 or 8 bytes and a sum of
 	// every byte after it. Very old files leave both zero.
+	glob := int(story[0x0c])<<8 | int(story[0x0d])
+	if glob < 64 || glob+480 > static {
+		return errors.New("zm: global variables outside dynamic memory")
+	}
 	size := int(story[0x1a])<<8 | int(story[0x1b])
 	if v == 3 {
 		size *= 2
@@ -153,6 +157,18 @@ func Check(story []byte) error {
 		return errors.New("zm: story is cut short")
 	}
 	return nil
+}
+
+// printable copies b with anything outside printable ASCII made "?".
+func printable(b []byte) string {
+	out := make([]byte, len(b))
+	for i, c := range b {
+		if c < 32 || c > 126 {
+			c = '?'
+		}
+		out[i] = c
+	}
+	return string(out)
 }
 
 // Release returns the story's release number and serial, which together name

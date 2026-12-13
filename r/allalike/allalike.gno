@@ -29,6 +29,9 @@ const (
 	maxMove  = 120  // letters in one command
 	maxNote  = 80   // letters in one note
 	maxSaid  = 1500 // letters kept of a story's last words
+	maxWall  = 100  // notes in one room
+	maxOwn   = 3    // notes by one player in one room
+	maxSeen  = 100  // positions below one that Play compares moves with
 )
 
 // Story is a published story file.
@@ -95,9 +98,15 @@ type Note struct {
 
 // The indexes are B+ trees: a key costs about 400 bytes of storage deposit in
 // one and 2,000 in an AVL tree. docs/gas.md has the measurements.
+//
+// Every list a page shows comes from a range of one of them, so no page or
+// call has to look at more than it shows, however large the tree grows.
 var (
 	stories   []*Story
+	sums      = bptree.NewBPTree32() // sha256 + publisher -> story ID
 	positions = bptree.NewBPTree32() // key(ID) -> *Position
+	byStory   = bptree.NewBPTree32() // key(story) + key(ID) -> *Position
+	byPlayer  = bptree.NewBPTree32() // address + key(ID) -> *Position
 	rooms     = bptree.NewBPTree32() // key(story) + key(object) -> *Room
 	notes     = bptree.NewBPTree32() // key(ID) -> *Note
 	lastPos   int
@@ -106,7 +115,9 @@ var (
 
 // Publish puts a story file on the shelf for good and returns its number.
 // Anyone can publish; say who wrote the story and under what licence. The
-// file must be version 3, 4, 5, 7 or 8 and reach its first prompt.
+// file must be version 3, 4, 5, 7 or 8 and reach its first prompt. One
+// publisher can put a file up once; somebody else may put up the same file
+// with their own title and notes.
 func Publish(cur realm, title, author, licence, blurb string, max int, file []byte) int {
 	title, author = clean(title, 60), clean(author, 60)
 	licence, blurb = clean(licence, 60), clean(blurb, 300)
@@ -118,14 +129,13 @@ func Publish(cur realm, title, author, licence, blurb string, max int, file []by
 	}
 	digest := sha256.Sum256(file)
 	sum := hex.EncodeToString(digest[:])
-	for _, s := range stories {
-		if s.Sum == sum {
-			panic("already published as story " + strconv.Itoa(s.ID))
-		}
+	by := cur.Previous().Address()
+	if v := sums.Get(sum + by.String()); v != nil {
+		panic("you published this file as story " + strconv.Itoa(v.(int)))
 	}
 	s := &Story{
 		ID: len(stories) + 1, Title: title, Author: author, Licence: licence, Blurb: blurb, Max: max,
-		By: cur.Previous().Address(), Height: runtime.ChainHeight(), Sum: sum,
+		By: by, Height: runtime.ChainHeight(), Sum: sum,
 		data: append([]byte(nil), file...),
 	}
 	m, err := zm.New(s.data, seed)
@@ -137,6 +147,7 @@ func Publish(cur realm, title, author, licence, blurb string, max int, file []by
 		panic("the story never reaches a prompt: " + m.Err())
 	}
 	stories = append(stories, s)
+	sums.Set(sum+by.String(), s.ID)
 	t := observe(m, s, "")
 	s.root = keep(s, nil, "", 0, t, m, s.By, "")
 	s.best = s.root
@@ -159,12 +170,17 @@ func Play(cur realm, from int, moves, name string) int {
 	}
 	name = signature(name)
 	joined := strings.Join(list, ";")
-	for q := p.child; q != nil; q = q.older {
+	n := 0
+	for q := p.child; q != nil && n < maxSeen; q = q.older {
 		if q.Moves == joined {
 			return q.ID
 		}
+		n++
 	}
 	m, turns := play(p, list)
+	if m.Status() == zm.Failed {
+		panic("the story broke at move " + strconv.Itoa(len(turns)) + ": " + m.Err())
+	}
 	if len(turns) < len(list) {
 		panic("the story ends after move " + strconv.Itoa(len(turns)))
 	}
@@ -174,7 +190,7 @@ func Play(cur realm, from int, moves, name string) int {
 		s.visit(&here, t, by, name)
 	}
 	q := keep(s, p, joined, p.Turns+len(list), turns[len(turns)-1], m, by, name)
-	if s.Max > 0 && q.Score > s.best.Score {
+	if s.Max > 0 && (q.Score > s.best.Score || q.Score == s.best.Score && q.Turns < s.best.Turns) {
 		s.best = q
 	}
 	if s.Max > 0 && q.Score >= s.Max && p.Score < s.Max {
@@ -205,6 +221,18 @@ func Leave(cur realm, at int, text string) int {
 	if w := unknown(p.Story, text); w != "" {
 		panic("the story does not know the word " + strconv.Quote(w))
 	}
+	if len(r.notes) >= maxWall {
+		panic("this wall is full")
+	}
+	own := 0
+	for _, x := range r.notes {
+		if x.By == by {
+			own++
+		}
+	}
+	if own >= maxOwn {
+		panic("you have left " + strconv.Itoa(maxOwn) + " notes here already")
+	}
 	lastNote++
 	n := &Note{ID: lastNote, Room: r, At: at, By: by, Signed: p.Name, Height: runtime.ChainHeight(), Text: text}
 	r.notes = append(r.notes, n)
@@ -234,8 +262,9 @@ func Erase(cur realm, id int) {
 }
 
 // Forget removes one of the caller's positions and frees its storage deposit.
-// Only the end of a branch can go, and not a story's best line. Rooms found
-// on the way stay on the map.
+// Only the end of a branch can go, and not a story's best line: once
+// somebody carries on from a position, it stays. Rooms found on the way stay
+// on the map.
 func Forget(cur realm, id int) {
 	p := position(id)
 	if p.By != cur.Previous().Address() {
@@ -255,6 +284,8 @@ func Forget(cur realm, id int) {
 	}
 	p.Story.positions--
 	positions.Remove(key(id))
+	byStory.Remove(key(p.Story.ID) + key(id))
+	byPlayer.Remove(p.By.String() + key(id))
 }
 
 // keep stores the position m is in.
@@ -263,6 +294,9 @@ func keep(s *Story, from *Position, moves string, turns int, t turn, m *zm.Machi
 	said := t.said
 	if len(said) > maxSaid {
 		said = said[len(said)-maxSaid:]
+		for len(said) > 0 && said[0]&0xc0 == 0x80 { // start on a whole character
+			said = said[1:]
+		}
 	}
 	p := &Position{
 		ID: lastPos, Story: s, Parent: from, Moves: moves, Turns: turns,
@@ -276,6 +310,8 @@ func keep(s *Story, from *Position, moves string, turns int, t turn, m *zm.Machi
 	}
 	s.positions++
 	positions.Set(key(p.ID), p)
+	byStory.Set(key(s.ID)+key(p.ID), p)
+	byPlayer.Set(by.String()+key(p.ID), p)
 	return p
 }
 

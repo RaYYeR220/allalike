@@ -6,23 +6,56 @@ import (
 	"strings"
 
 	"gno.land/p/allalike/atlas"
+	"gno.land/p/allalike/zm"
 )
 
 // These functions return JSON for programs. Call them with vm/qeval; they
 // read and never write.
 
-// Shelf lists the stories.
-func Shelf() string {
-	list := make([]string, len(stories))
-	for i, s := range stories {
-		list[i] = object(
+// Shelf lists up to n stories, at most 50, starting with story from.
+func Shelf(from, n int) string {
+	if from < 1 {
+		from = 1
+	}
+	if n > 50 {
+		n = 50
+	}
+	var list []string
+	for i := from - 1; i >= 0 && i < len(stories) && len(list) < n; i++ {
+		s := stories[i]
+		list = append(list, object(
 			field("id", s.ID), text("title", s.Title), text("author", s.Author), text("licence", s.Licence),
 			text("blurb", s.Blurb), field("max", s.Max), text("sha256", s.Sum), field("size", len(s.data)),
 			field("root", s.root.ID), field("best", s.best.ID), field("bestScore", s.best.Score),
 			field("positions", s.positions), field("rooms", s.found), field("finished", s.finished),
-		)
+		))
 	}
 	return "[" + strings.Join(list, ",") + "]"
+}
+
+// Check says whether Play(from, moves) would keep a position, without keeping
+// it: {"ok":true,"turns":n} or {"ok":false,"why":"..."}. The guest key asks
+// before it signs, so a mistake costs nobody a fee.
+func Check(from int, moves string) (out string) {
+	defer func() {
+		if r := recover(); r != nil {
+			why, _ := r.(string)
+			out = object(`"ok":false`, text("why", why))
+		}
+	}()
+	p := position(from)
+	list := split(moves)
+	if len(list) == 0 {
+		panic("no moves")
+	}
+	m, turns := play(p, list)
+	if m.Status() == zm.Failed {
+		panic("the story broke at move " + strconv.Itoa(len(turns)) + ": " + m.Err())
+	}
+	if len(turns) < len(list) {
+		panic("the story ends after move " + strconv.Itoa(len(turns)))
+	}
+	return object(`"ok":true`, field("turns", len(turns)))
 }
 
 // File returns up to 24,000 bytes of a story file from offset, in base64.
@@ -60,14 +93,15 @@ func Line(id int) string {
 	return "[" + strings.Join(list, ",") + "]"
 }
 
-// Tree lists up to n positions of a story numbered after id.
+// Tree lists up to n positions, at most 500, of a story numbered after id.
 func Tree(storyID, after, n int) string {
-	s := story(storyID)
+	story(storyID)
+	if n > 500 {
+		n = 500
+	}
 	var list []string
-	positions.Iterate(key(after+1), "", func(_ string, v any) bool {
-		if p := v.(*Position); p.Story == s {
-			list = append(list, p.brief())
-		}
+	byStory.Iterate(key(storyID)+key(after+1), key(storyID+1), func(_ string, v any) bool {
+		list = append(list, v.(*Position).brief())
 		return len(list) >= n
 	})
 	return "[" + strings.Join(list, ",") + "]"
@@ -80,9 +114,13 @@ func Map(storyID int) string {
 	spots := atlas.Layout(s.atlas())
 	var list []string
 	s.eachRoom(func(r *Room) {
-		wall := make([]string, len(r.notes))
-		for i, n := range r.notes {
-			wall[i] = object(field("id", n.ID), text("text", n.Text), text("by", n.By.String()), text("name", n.Signed), field("at", n.At))
+		var wall []string
+		from := 0
+		if len(r.notes) > 10 {
+			from = len(r.notes) - 10
+		}
+		for _, n := range r.notes[from:] {
+			wall = append(wall, object(field("id", n.ID), text("text", n.Text), text("by", n.By.String()), text("name", n.Signed), field("at", n.At)))
 		}
 		list = append(list, object(field("id", r.Object), text("name", r.Name), text("exits", r.Exits),
 			field("x", spots[len(list)].X), field("y", spots[len(list)].Y),
@@ -107,11 +145,26 @@ func field(name string, v int) string { return `"` + name + `":` + strconv.Itoa(
 
 func text(name, v string) string { return `"` + name + `":` + quote(v) }
 
-// quote writes s as a JSON string. Published text is already free of control
-// characters; story output may hold line breaks.
+// quote writes s as a JSON string.
 func quote(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `"`, `\"`)
-	s = strings.ReplaceAll(s, "\n", `\n`)
-	return `"` + s + `"`
+	var b strings.Builder
+	b.WriteByte('"')
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '"' || c == '\\':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		case c == '\n':
+			b.WriteString(`\n`)
+		case c < 0x20:
+			b.WriteString(`\u00`)
+			b.WriteByte("0123456789abcdef"[c>>4])
+			b.WriteByte("0123456789abcdef"[c&15])
+		default:
+			b.WriteByte(c)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
 }

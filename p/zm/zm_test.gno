@@ -163,8 +163,20 @@ func TestHostile(t *testing.T) {
 		{"return from main", "\xb0", Failed, "return from the main routine"},
 		{"call into data", "\x8f\x00\x7f", Failed, ""},
 		{"quit", "\xba", Halted, ""},
+		{"endless restart", "\xb7", Budget, ""},
+		{"huge print_table", "\xfe\x03\x01\x00\xff\xff\xff\xff", Failed, "print_table is too large"},
+		{"attribute in static memory", "\x0b\x3c\x00", Failed, "write to static memory"},
+		{"abbreviation in itself", "\xb2\x84\x05", Failed, "an abbreviation inside an abbreviation"},
+		{"object tree with a loop", "\x99\x01", Failed, "the object tree has a loop"},
 	} {
-		m, err := New(tiny(c.code), 1)
+		story := tiny(c.code)
+		story[0x18], story[0x19] = 0x06, 0x00 // abbreviations at 0x600
+		story[0x600], story[0x601] = 0x03, 0x08 // the first one is at 0x610
+		story[0x610], story[0x611] = 0x84, 0x05 // and starts with itself
+		story[0x105] = 2                        // object 1 is in object 2
+		story[0x117] = 3                        // whose first child is 3
+		story[0x123] = 3                        // whose next sibling is 3
+		m, err := New(story, 1)
 		if err != nil {
 			t.Fatal(err.Error())
 		}

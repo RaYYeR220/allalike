@@ -6,25 +6,39 @@
 // runs dry this answers 503 and playing stays free.
 import { GnoJSONRPCProvider, GnoWallet } from '@gnolang/gno-js-client'
 
-const MOST_MOVES = 30
+const MOST_MOVES = 20
 const PER_HOUR = 12 // requests from one address
+const ALL_PER_HOUR = 120 // requests one instance signs, from everybody
 const FLOOR = 3_000_000 // ugnot left untouched
 const MAX_DEPOSIT = 3_000_000 // ugnot of storage one position may lock
 
 const rpc = process.env.GNO_RPC
 const realm = process.env.GNO_REALM
 const seen = new Map()
+let signed = []
 let wallet
+let provider
 let turn = Promise.resolve() // one transaction at a time: they share a sequence
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST a position' })
   if (!process.env.GNO_GUEST_MNEMONIC || !rpc || !realm) return res.status(503).json({ error: 'The guest key is not set up' })
 
-  const { from, moves, name } = check(req.body ?? {})
+  const { from, moves, name } = validate(req.body ?? {})
   if (!from) return res.status(400).json({ error: moves })
-  const who = String(req.headers['x-forwarded-for'] ?? 'local').split(',')[0].trim()
+  // Set by the platform, not by the visitor.
+  const who = String(req.headers['x-vercel-forwarded-for'] ?? req.headers['x-real-ip'] ?? 'local').split(',')[0].trim()
   if (busy(who)) return res.status(429).json({ error: 'That is a lot of positions. Try again in an hour, or connect a wallet.' })
+
+  // Ask the contract first. It plays the moves without keeping them, which
+  // costs nothing, so a request that would fail never reaches a fee.
+  try {
+    const verdict = await check(from, moves)
+    if (!verdict.ok) return res.status(400).json({ error: verdict.why || 'The contract would refuse these moves' })
+  } catch (e) {
+    console.error('check', e)
+    return res.status(502).json({ error: 'The chain is not answering' })
+  }
 
   const job = turn.then(() => keep(from, moves, name))
   turn = job.catch(() => {})
@@ -33,12 +47,13 @@ export default async function handler(req, res) {
   } catch (e) {
     const why = reason(e)
     console.error('keep', from, why ?? e)
-    res.status(e.code ?? (why ? 400 : 502)).json({ error: e.code ? e.message : why ?? 'The chain did not take the transaction' })
+    const status = Number.isInteger(e.status) ? e.status : why ? 400 : 502
+    res.status(status).json({ error: e.status ? e.message : why ?? 'The chain did not take the transaction' })
   }
 }
 
 /** Returns the request cleaned up, or {moves: complaint} without a from. */
-export function check({ from, moves, name = '' }) {
+export function validate({ from, moves, name = '' }) {
   const list = String(moves ?? '').split(';').map((m) => m.trim()).filter(Boolean)
   if (!Number.isInteger(from) || from < 1) return { moves: 'Which position?' }
   if (!list.length) return { moves: 'No moves to keep' }
@@ -50,19 +65,36 @@ export function check({ from, moves, name = '' }) {
 
 function busy(who) {
   const hour = Date.now() - 3_600_000
-  const times = (seen.get(who) ?? []).filter((t) => t > hour)
-  if (times.length >= PER_HOUR) return true
+  signed = signed.filter((t) => t > hour)
+  for (const [k, times] of seen) if (times.at(-1) <= hour) seen.delete(k)
+  const times = seen.get(who) ?? []
+  if (times.length >= PER_HOUR || signed.length >= ALL_PER_HOUR) return true
   seen.set(who, [...times, Date.now()])
+  signed.push(Date.now())
   return false
 }
 
-async function keep(from, moves, name) {
+async function connect() {
+  if (!provider) provider = await GnoJSONRPCProvider.create(rpc)
   if (!wallet) {
     wallet = await GnoWallet.fromMnemonic(process.env.GNO_GUEST_MNEMONIC)
-    wallet.connect(await GnoJSONRPCProvider.create(rpc))
+    wallet.connect(provider)
   }
+}
+
+/** Asks the realm's Check, which plays the moves without keeping them. */
+async function check(from, moves) {
+  await connect()
+  const out = await provider.evaluateExpressionJSON(realm, `Check(${from}, ${JSON.stringify(moves.join(';'))})`)
+  const value = out.results?.[0]?.V?.value
+  if (typeof value !== 'string') throw new Error('Check answered ' + JSON.stringify(out).slice(0, 200))
+  return JSON.parse(value)
+}
+
+async function keep(from, moves, name) {
+  await connect()
   if ((await wallet.getBalance('ugnot')) < FLOOR) {
-    throw Object.assign(new Error('The guest key has run dry. Playing is still free, and a wallet can keep positions.'), { code: 503 })
+    throw Object.assign(new Error('The guest key has run dry. Playing is still free, and a wallet can keep positions.'), { status: 503 })
   }
   const gas = 80_000_000 + 55_000_000 * moves.length
   const fee = { gas_wanted: BigInt(gas), gas_fee: Math.ceil(gas / 1000) + 1 + 'ugnot' }

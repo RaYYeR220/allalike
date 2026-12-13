@@ -13,10 +13,10 @@ func (m *Machine) rareLong(op, a, b int) (int, int) {
 		m.insert(a, b)
 	case 0x0b: // set_attr
 		at, bit := m.attr(a, b)
-		m.mem[at] = byte(int(m.mem[at]) | bit)
+		m.putByte(at, int(m.mem[at])|bit)
 	case 0x0c: // clear_attr
 		at, bit := m.attr(a, b)
-		m.mem[at] = byte(int(m.mem[at]) &^ bit)
+		m.putByte(at, int(m.mem[at])&^bit)
 	case 0x08: // or
 		return a | b, actStore
 	case 0x13: // get_next_prop

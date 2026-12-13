@@ -6,6 +6,7 @@ func (m *Machine) Line(s string) {
 	if m.status != NeedLine {
 		return
 	}
+	defer m.recover()
 	mem := m.mem
 	room := int(mem[m.rdText])
 	at := m.rdText + 1
@@ -13,6 +14,9 @@ func (m *Machine) Line(s string) {
 		room-- // for the zero that ends the line
 	} else {
 		at++
+	}
+	if at+room >= m.static {
+		fail("the input buffer is outside dynamic memory")
 	}
 	n := 0
 	for i := 0; i < len(s) && n < room; i++ {
@@ -44,6 +48,7 @@ func (m *Machine) Key(c int) {
 	if m.status != NeedChar {
 		return
 	}
+	defer m.recover()
 	m.status = Running
 	m.set(m.rdStore, c)
 }
@@ -51,7 +56,12 @@ func (m *Machine) Key(c int) {
 // Knows reports whether word is in the story's dictionary. Stories store six
 // or nine letters of a word, so "lantern" is known to Zork as "lanter" and
 // anything else starting with those letters is known too.
-func (m *Machine) Knows(word string) bool {
+func (m *Machine) Knows(word string) (known bool) {
+	defer func() {
+		if recover() != nil {
+			known = false
+		}
+	}()
 	return word != "" && m.lookup(word, m.dict) != 0
 }
 

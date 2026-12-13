@@ -4,10 +4,18 @@ package zm
 // of the current alphabet, 4 and 5 shift to another alphabet for one letter,
 // and 1 to 3 insert one of 96 abbreviations.
 
+// maxOut is how much text one Run may print. A story that prints more in a
+// single turn is talking to nobody, and the rest is dropped.
+const maxOut = 1 << 16
+
 // printZ prints the packed string at a and returns the address after it.
-func (m *Machine) printZ(a int) int {
+func (m *Machine) printZ(a int) int { return m.printText(a, false) }
+
+// printText prints a packed string. An abbreviation may not hold another, as
+// the standard says, which also stops one that holds itself.
+func (m *Machine) printText(a int, inAbbr bool) int {
 	mem, alpha := m.mem, m.alpha
-	plain := len(m.tables) == 0 && m.win == 0 && !m.mute
+	plain := len(m.tables) == 0 && m.win == 0 && !m.mute && len(m.out) < maxOut
 	shift, abbr, wide, code := 0, 0, 0, 0
 	w, z := 0, 0
 	for w < 0x8000 {
@@ -37,13 +45,16 @@ func (m *Machine) printZ(a int) int {
 			} else if abbr > 0 {
 				z += (abbr - 1) * 32
 				abbr = 0
-				m.printZ(2 * m.word(m.abbr+2*z))
+				m.printText(2*m.word(m.abbr+2*z), true)
 			} else if z == 0 {
 				m.putc(' ')
 				shift = 0
 			} else if z > 3 {
 				shift = (z - 3) * 26
 			} else {
+				if inAbbr {
+					fail("an abbreviation inside an abbreviation")
+				}
 				abbr = z
 				shift = 0
 			}
@@ -90,6 +101,9 @@ func (m *Machine) putc(c int) {
 }
 
 func (m *Machine) putRune(r int) {
+	if r < 32 || r == 127 || r > 0x10ffff || r >= 0xd800 && r < 0xe000 {
+		return // control characters and broken runes
+	}
 	if len(m.tables) > 0 {
 		m.putc('?')
 		return
@@ -115,7 +129,7 @@ func (m *Machine) print(s string) {
 // character and lands on a grid.
 func (m *Machine) emit(s string) {
 	if m.win == 0 {
-		if !m.mute {
+		if !m.mute && len(m.out) < maxOut {
 			m.out = append(m.out, s...)
 		}
 		return
@@ -182,6 +196,9 @@ func (m *Machine) Upper() []string {
 
 // split gives the upper window n rows.
 func (m *Machine) split(n int) {
+	if n > 255 {
+		n = 255
+	}
 	for len(m.upper) < n {
 		m.upper = append(m.upper, nil)
 	}
@@ -224,6 +241,9 @@ func (m *Machine) stream(n, t int) {
 // printTable prints h rows of w characters from memory, skipping some bytes
 // between rows, as a block whose left edge is the cursor.
 func (m *Machine) printTable(a, w, h, skip int) {
+	if w*h > maxOut {
+		fail("print_table is too large")
+	}
 	left := m.col
 	for y := 0; y < h; y++ {
 		if y > 0 {
