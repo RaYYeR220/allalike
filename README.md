@@ -89,7 +89,7 @@ say := m.Output()
 saved = m.Save()           // keep this string in your realm
 ```
 
-Or build on the tree that is already there: `Play` accepts calls from realms, and `At`, `Line`, `Tree` and `Map` return JSON.
+Or build on the tree that is already there: `Play` accepts calls from realms, and `At`, `Line`, `Tree`, `Map` and `Check` return JSON. An AI agent can play through [gnomcp](https://mcp.gno.dev) with the same calls: [docs/agents.md](docs/agents.md).
 
 ## Run it locally
 
