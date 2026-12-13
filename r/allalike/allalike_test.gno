@@ -84,9 +84,12 @@ func TestNotes(cur realm, t *testing.T) {
 	n := Leave(cross(cur), id, "Take the  egg")
 	expect(t, Render("p/"+key(id)), "take the egg")
 
-	if err := revive(func() { Leave(cross(cur), id, "visit my website") }); err == nil {
-		t.Error("a word the story does not know was accepted")
+	for _, bad := range []string{"visit my website", "lanternhttps://x", "lantern.com", "take [egg](x)", "lanternlanter"} {
+		if err := revive(func() { Leave(cross(cur), id, bad) }); err == nil {
+			t.Errorf("accepted the note %q", bad)
+		}
 	}
+	Erase(cross(cur), Leave(cross(cur), id, "the lantern is under the rug"))
 	testing.SetRealm(testing.NewUserRealm(bob))
 	if err := revive(func() { Leave(cross(cur), id, "hello") }); err == nil {
 		t.Error("bob wrote where only ann has been")
@@ -138,6 +141,12 @@ func TestRefusals(cur realm, t *testing.T) {
 			t.Errorf("accepted %s", name)
 		}
 	}
+}
+
+func TestTooFarAhead(cur realm, t *testing.T) {
+	shelve(cur)
+	moves := strings.Repeat("wait;", 51)
+	expect(t, Render("p/1/"+moves), "# Too far ahead", "the last 50")
 }
 
 func TestOver(cur realm, t *testing.T) {

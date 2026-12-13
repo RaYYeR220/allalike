@@ -20,8 +20,12 @@ func init(cur realm) {
 
 // pending is how many unkept moves a page plays before it suggests keeping
 // them: every reload plays them all again, and the command gnoweb prints buys
-// gas for about thirty.
-const pending = 25
+// gas for about thirty. A page stops playing at mostOnPage, which keeps a
+// query well inside the 3 billion gas a node allows one.
+const (
+	pending    = 25
+	mostOnPage = 50
+)
 
 // Render serves the pages:
 //
@@ -177,6 +181,11 @@ func renderPosition(p *Position, moves []string) string {
 		now.name = r.Name
 	}
 	var turns []turn
+	if len(moves) > mostOnPage {
+		return link("Allalike", "") + "\n\n# Too far ahead\n\nA page plays at most " + strconv.Itoa(mostOnPage) +
+			" moves past a kept position. " + link("Go back to the last "+strconv.Itoa(mostOnPage), "p/"+strconv.Itoa(p.ID)+"/"+
+			strings.Join(moves[:mostOnPage], ";")) + " and keep them, then carry on.\n"
+	}
 	if len(moves) > 0 {
 		m, t := play(p, moves)
 		turns = t

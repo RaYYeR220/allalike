@@ -30,7 +30,7 @@ Open a page, type `open mailbox`, and the chain works out what happens. No walle
 
 **The map belongs to everybody.** A room appears when somebody first walks into it, with their name on it, and an exit when somebody first uses it.
 
-**Notes speak the story's language.** You can leave a note in a room you have been to, but every word has to be in the story's own dictionary. `take garlic` and `the thief is here` work. A link, a token name or an insult the parser has never heard of does not.
+**Notes speak the story's language.** You can leave a note in a room you have been to, but every word has to be in the story's own dictionary and made of letters, digits, `'` or `-`. `take garlic` and `the thief is here` work. A link, a token name or an insult the parser has never heard of does not.
 
 **Nobody is in charge.** There is no owner, no pause and no way to take a story down. You can erase your notes and forget your positions, which returns their storage deposit.
 

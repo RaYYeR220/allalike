@@ -171,17 +171,33 @@ func split(moves string) []string {
 }
 
 // unknown returns the first word of text that s cannot read, or "".
+//
+// A dictionary keeps only the first six or nine letters of a word, so the
+// parser takes "lanternxyz" for "lantern" and so would this check. Words are
+// therefore kept to letters, digits, an apostrophe or a hyphen, and twelve
+// characters: whatever follows a known stem cannot spell a link.
 func unknown(s *Story, text string) string {
 	m, err := zm.New(s.data, seed)
 	if err != nil {
 		panic(err.Error())
 	}
 	for _, w := range strings.Fields(text) {
-		if !m.Knows(w) {
+		if len(w) > 12 || !plain(w) || !m.Knows(w) {
 			return w
 		}
 	}
 	return ""
+}
+
+// plain reports whether w is made of a-z, 0-9, ' and -.
+func plain(w string) bool {
+	for i := 0; i < len(w); i++ {
+		c := w[i]
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '\'' || c == '-') {
+			return false
+		}
+	}
+	return w != ""
 }
 
 // signature checks the name a player signs with.
