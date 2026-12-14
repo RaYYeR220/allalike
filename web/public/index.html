@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Allalike. Watch the chain run Zork.</title>
+<meta name="description" content="Zork I and other text adventures run inside a contract on Gno.land. Type a command and the chain works out what happens. Playing needs no wallet; keep a position and anyone can carry on from it.">
+<meta name="theme-color" content="#0b1016">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Allalike">
+<meta property="og:title" content="Allalike. Watch the chain run Zork.">
+<meta property="og:description" content="The contract is a Z-machine. Type a command and the chain works out what happens. No wallet to play.">
+<meta property="og:image" content="/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Zork I drawn as a land of lights, one for each byte, under the words Watch the chain run Zork.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="modulepreload" href="/land.js">
+<link rel="preload" href="/stories/37084966477dff679282de42974b2077156b1bd68fad92a65d4ea94d8eb64d79.z" as="fetch" crossorigin>
+<link rel="preconnect" href="https://rpc.onyx.testnets.gno.land" crossorigin>
+<style>
+:root{--f-38:38px;--wrap:1360px;--pad:40px}
+html{scroll-behavior:smooth}
+body{overflow-x:hidden}
+
+/* ---------- the land, fixed behind the whole page */
+.land{position:fixed;inset:0;z-index:-2;background:var(--ground)}
+.land canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#over{position:fixed;inset:0;width:100%;height:100%;z-index:5;pointer-events:none}
+.land::after{content:"";position:absolute;inset:0;opacity:.05;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.4 -.3'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E")}
+.land .still{position:absolute;inset:0;background:url(/land.webp) center 38%/cover;transition:opacity .9s var(--ease)}
+html.gl-on .land .still{opacity:0}
+.veil{--col:max(var(--pad),calc((100vw - var(--wrap)) / 2 + var(--pad)));position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:var(--veil,0);background:linear-gradient(90deg,rgba(11,16,22,.95) 0,rgba(11,16,22,.9) calc(var(--col) + 480px),rgba(11,16,22,.4) calc(var(--col) + 640px),rgba(11,16,22,0) calc(var(--col) + 780px))}
+
+/* ---------- nav */
+.nav{position:absolute;inset:0 0 auto;z-index:4}
+.nav .in{max-width:var(--wrap);margin:auto;padding:var(--s-5) var(--pad);display:flex;align-items:center;justify-content:space-between;gap:var(--s-5)}
+.nav .mark{font-size:20px;padding:4px 0}
+.nav ul{list-style:none;display:flex;gap:var(--s-6);padding:0;color:var(--soft)}
+.nav ul a{padding:6px 0;transition:color .2s;white-space:nowrap}.nav ul a:hover{color:var(--ink)}
+
+/* ---------- hero */
+.hero{position:relative;overflow-x:clip;height:100svh;min-height:720px;max-height:1400px;display:flex;flex-direction:column;align-items:center;padding-top:clamp(84px,10.5vh,150px)}
+.claim{text-align:center;padding:0 var(--s-5)}
+h1{font-weight:500;font-size:clamp(52px,7.7vw,140px);line-height:.95;letter-spacing:-.05em;text-wrap:balance}
+.sub{max-width:33em;margin:var(--s-5) auto 0;color:var(--soft);font-size:var(--f-19);text-wrap:pretty}
+.go{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:var(--s-3) var(--s-4);margin-top:var(--s-5)}
+.btn{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;height:48px;padding:0 var(--s-5);border-radius:999px;font-weight:600;transition:background .2s,border-color .2s,transform .2s var(--ease)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);min-width:120px}.btn.primary:hover{background:var(--accent-hi)}.btn.primary:active{transform:scale(.98)}
+.btn.quiet{border:1px solid var(--line-2);background:rgba(11,16,22,.35)}.btn.quiet:hover{border-color:rgba(214,232,226,.6)}
+
+.turn{position:relative;margin-top:clamp(24px,4.6vh,64px);width:min(900px,calc(100% - 40px));text-align:center}
+.turn::before{content:"";position:absolute;inset:30px -120px -46px;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,rgba(11,16,22,.86),rgba(11,16,22,.66) 55%,rgba(11,16,22,0))}
+.cmd{position:relative;display:flex;align-items:center;justify-content:center;height:72px;margin:0 auto;max-width:640px;font-size:clamp(36px,3.5vw,58px);font-weight:500;letter-spacing:-.035em;cursor:text;border-bottom:1px solid rgba(214,232,226,.3);transition:border-color .25s}
+.cmd:hover{border-color:rgba(214,232,226,.55)}.cmd:focus-within{border-color:var(--accent)}
+.cmd input{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;padding:0;cursor:text}
+.cmd .typed{white-space:pre;transition:opacity .25s}.cmd .typed.gone{opacity:0}
+.cmd .ph{position:absolute;color:var(--faint);pointer-events:none;white-space:nowrap}
+.cmd i{width:2px;height:.82em;margin-left:3px;background:var(--accent);animation:blink 1.1s steps(1) infinite}
+.cmd.busy i{opacity:0;animation:none}
+@keyframes blink{50%{opacity:0}}
+.reply{margin:var(--s-4) auto 0;font-size:clamp(21px,1.95vw,34px);line-height:1.34;letter-spacing:-.012em;height:calc(3 * 1.34em);max-width:30em;text-wrap:balance;white-space:pre-line;overflow:hidden;transition:opacity .4s}
+.reply.old{opacity:.25}
+.reply s{text-decoration:none;opacity:0}.reply s.on{opacity:1}.reply s.t{color:var(--accent)}
+.meta{display:flex;justify-content:center;align-items:center;gap:var(--s-5);min-height:28px;margin-top:var(--s-3);font-size:var(--f-15);color:var(--soft)}
+.stat{transition:opacity .4s}
+.tries{display:flex;gap:var(--s-2);align-items:center}
+.tries button{padding:3px 10px;border-radius:999px;border:1px solid var(--line-2);color:var(--soft);transition:border-color .2s,color .2s}.tries button:hover{color:var(--ink);border-color:rgba(214,232,226,.5)}
+.tries span{color:var(--faint)}
+
+/* ---------- sections */
+.s{position:relative;min-height:100svh;display:flex;align-items:center;padding:var(--s-10) 0}
+.wrap{width:100%;max-width:var(--wrap);margin:0 auto;padding:0 var(--pad)}
+.split{display:grid;grid-template-columns:minmax(0,540px) minmax(0,1fr);gap:var(--s-9);align-items:center}
+.copy h2{font-weight:500;font-size:clamp(38px,4vw,64px);line-height:1.02;letter-spacing:-.042em;text-wrap:balance}
+.copy>p{font-size:var(--f-19);color:var(--soft);margin-top:var(--s-5);max-width:30em;text-wrap:pretty}
+.copy>p b,.facts p b{color:var(--ink);font-weight:500}
+.note-s{font-size:var(--f-15)!important;color:var(--faint)!important;margin-top:var(--s-3)!important}
+.livecap{font-size:var(--f-13);color:var(--faint);margin-top:var(--s-3);min-height:1.6em;line-height:1.6}
+.livecap .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px rgba(203,239,77,.16);margin-right:9px;vertical-align:1px}
+.livecap .spin{width:11px;height:11px;border-width:1.5px;margin-right:9px;vertical-align:-1px}
+.livecap a{color:var(--soft);margin-left:8px;white-space:nowrap}.livecap a:hover{color:var(--ink)}
+.livecap button{margin-left:8px;padding:1px 10px;border-radius:999px;border:1px solid var(--line-2);color:var(--ink);font-size:var(--f-13)}
+.livecap button:hover{border-color:rgba(214,232,226,.55)}
+.live{margin-top:var(--s-7);border-top:1px solid var(--line);padding-top:var(--s-5)}
+.row{display:flex;gap:var(--s-5);padding:var(--s-3) 0;border-bottom:1px solid var(--line);font-size:var(--f-17)}
+.row dt{flex:0 0 132px;color:var(--faint)}.row dd{flex:1;min-width:0}
+.say{font-size:var(--f-24);line-height:1.35;letter-spacing:-.012em;white-space:pre-line;min-height:2.7em}
+.say s{text-decoration:none;opacity:0}.say s.on{opacity:1}.say s.t{color:var(--accent)}
+.field{display:flex;align-items:center;gap:var(--s-3);margin-top:var(--s-5);height:52px;border:1px solid var(--line-2);border-radius:12px;padding:0 6px 0 var(--s-4);transition:border-color .2s;background:rgba(11,16,22,.5)}
+.field:focus-within{border-color:var(--accent)}
+.field input{flex:1;min-width:0;background:none;border:0;outline:0;font-size:var(--f-19);height:100%}
+.field input::placeholder{color:var(--faint)}
+.field button{height:40px;padding:0 var(--s-4);border-radius:8px;background:rgba(214,232,226,.08);font-weight:500;transition:background .2s;white-space:nowrap}.field button:hover{background:rgba(214,232,226,.16)}
+.field button:disabled{opacity:.45;cursor:default}
+.quiet-btn{display:inline-flex;align-items:center;gap:var(--s-2);height:44px;padding:0 var(--s-4);border:1px solid var(--line-2);border-radius:999px;font-weight:500;transition:border-color .2s,background .2s}
+.quiet-btn:hover{border-color:rgba(214,232,226,.5);background:rgba(214,232,226,.05)}.quiet-btn:disabled{opacity:.5;cursor:progress}
+.acts{display:flex;flex-wrap:wrap;gap:var(--s-3);margin-top:var(--s-6)}
+.fig{position:relative;min-height:420px}
+.fig svg{width:100%;height:auto;display:block;overflow:visible}
+.cap{font-size:var(--f-13);color:var(--faint);margin-top:var(--s-3);max-width:46em}
+.cap b{color:var(--soft);font-weight:500}
+
+/* tree */
+.treefig::before{content:"";position:absolute;inset:-8% -6% -10%;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,rgba(11,16,22,.72),rgba(11,16,22,.4) 62%,rgba(11,16,22,0))}
+.tree .e{fill:none;stroke:rgba(214,232,226,.4);stroke-width:1.1}
+.tree .e.ex{stroke:rgba(214,232,226,.2);stroke-dasharray:3 4}
+.tree .e.you{stroke:var(--accent);stroke-dasharray:4 4;opacity:.8}
+.tree .n circle{fill:var(--ground);stroke:rgba(214,232,226,.8);stroke-width:1.3}
+.tree .n text{fill:var(--ink);font-size:13.5px;paint-order:stroke;stroke:var(--ground);stroke-width:5px;stroke-linejoin:round}
+.tree .n .m{fill:var(--faint);font-size:12.5px}
+.tree .n.ex circle{stroke:rgba(214,232,226,.42);stroke-dasharray:2 2.4}
+.tree .n.ex text{fill:var(--soft)}.tree .n.ex .m{fill:var(--faint)}
+.tree .n.best circle{fill:var(--accent);stroke:var(--accent)}
+.tree .n.you circle{stroke:var(--accent);stroke-dasharray:3 3}
+.tree .n:hover circle,.tree .n:focus circle{stroke:var(--accent);stroke-width:2}
+.tree a.n:hover text:first-of-type{fill:var(--accent)}
+.tree .n:focus{outline:none}.tree .n:focus-visible circle{stroke-width:3}
+.tip{position:absolute;pointer-events:none;background:rgba(17,25,32,.96);border:1px solid var(--line-2);border-radius:10px;padding:10px 12px;font-size:var(--f-15);max-width:320px;opacity:0;transition:opacity .15s;z-index:3}
+.tip b{display:block;font-weight:500}.tip span{color:var(--soft);display:block}
+
+/* map */
+.mapfig{display:flex;flex-direction:column;align-items:center}
+.map{max-width:100%;margin:0 auto}
+.map .e{stroke:rgba(214,232,226,.3);stroke-width:1;fill:none}
+.map circle{fill:var(--ground);stroke:rgba(214,232,226,.78);stroke-width:1.1}
+.map circle.noted{fill:rgba(203,239,77,.35)}
+.map circle.best{fill:var(--accent);stroke:var(--accent)}
+.map circle.start{stroke:var(--accent)}
+.map text{fill:var(--soft);font-size:12.5px;paint-order:stroke;stroke:var(--ground);stroke-width:4px;stroke-linejoin:round}
+.map text.best{fill:var(--accent)}
+.map .grid{fill:rgba(214,232,226,.14);stroke:none}
+.mapfig .cap{align-self:stretch}
+
+/* notes */
+.words{display:flex;flex-wrap:wrap;gap:6px 8px;min-height:36px;margin-top:var(--s-4)}
+.words span{padding:2px 10px;border-radius:6px;border:1px solid var(--line-2);font-size:var(--f-17)}
+.words span.ok{border-color:rgba(203,239,77,.5);color:var(--ink)}
+.words span.no{border-color:rgba(255,154,122,.55);color:var(--danger);text-decoration:line-through}
+.verdict{font-size:var(--f-15);color:var(--soft);margin-top:var(--s-3);min-height:3em}.verdict.no{color:var(--danger)}
+.wallhead{font-size:var(--f-13);color:var(--faint);margin-top:var(--s-6);display:flex;align-items:center;gap:8px;min-height:1.6em}
+.wallhead .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px rgba(203,239,77,.16);flex:none}
+.wall{list-style:none;padding:0;margin-top:var(--s-2);min-height:216px}
+.wall li{padding:var(--s-3) 0;border-top:1px solid var(--line);font-size:var(--f-19)}
+.wall li small{display:block;font-size:var(--f-13);color:var(--faint)}
+
+/* proof */
+.facts{display:grid;gap:var(--s-5);margin-top:var(--s-6)}
+.facts p{font-size:var(--f-19);color:var(--soft);max-width:30em}
+.facts a{color:var(--ink)}
+.run{margin-top:var(--s-5);font-size:var(--f-17);color:var(--soft);min-height:4.6em;white-space:pre-line}
+.run b{color:var(--ink);font-weight:500}.run q{color:var(--ink);quotes:none}
+.prooffig{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s-2);min-height:0}
+.big{font-size:clamp(56px,6.4vw,124px);font-weight:500;letter-spacing:-.05em;line-height:1;min-height:1em;font-variant-numeric:tabular-nums}
+.big small,.mid small{font-size:.32em;letter-spacing:-.02em;color:var(--soft);font-weight:400;margin-left:.3em}
+.mid{font-size:clamp(40px,3.6vw,68px);font-weight:500;letter-spacing:-.045em;line-height:1;margin-top:var(--s-7);color:var(--ink);min-height:1em;font-variant-numeric:tabular-nums}
+.figcap{font-size:var(--f-15);color:var(--soft);max-width:26em}
+.figcap a{color:var(--ink)}
+
+/* shelf */
+.shelf{list-style:none;padding:0;margin-top:var(--s-6);border-top:1px solid var(--line)}
+.shelf li{border-bottom:1px solid var(--line)}
+.shelf a{display:grid;grid-template-columns:1fr;gap:var(--s-1);padding:var(--s-4) var(--s-2);margin:0 calc(-1 * var(--s-2));border-radius:10px;transition:background .2s}
+.shelf a:hover,.shelf a:focus-visible,.shelf a.on{background:rgba(214,232,226,.05)}
+.shelf h3{font-weight:500;font-size:var(--f-30);letter-spacing:-.03em;line-height:1.1}
+.shelf .by{color:var(--faint);font-size:var(--f-15);margin-top:-2px}
+.shelf .blurb{grid-column:1/-1;color:var(--soft);font-size:var(--f-17);text-wrap:pretty}
+.shelf .nums{grid-column:1/-1;color:var(--faint);font-size:var(--f-15);display:flex;flex-wrap:wrap;gap:4px 16px}
+.shelf .nums b{color:var(--ink);font-weight:500}
+.shelf .ghost h3,.shelf .ghost p{border-radius:6px}
+.shelf .ghost{pointer-events:none}
+.shelf .ghost .l{display:block;height:1em;border-radius:6px;background:linear-gradient(90deg,rgba(214,232,226,.05),rgba(214,232,226,.11),rgba(214,232,226,.05));background-size:200% 100%;animation:sh 1.4s linear infinite}
+
+/* how + footer */
+.how ol{list-style:none;padding:0;margin-top:var(--s-6);display:grid;gap:var(--s-5);max-width:780px}
+.how li{font-size:clamp(24px,2.2vw,34px);line-height:1.28;letter-spacing:-.02em;color:var(--ink)}
+.how li span{color:var(--soft)}
+footer{position:relative;border-top:1px solid var(--line);background:rgba(11,16,22,.95)}
+footer .wrap{display:grid;grid-template-columns:1fr auto;gap:var(--s-6) var(--s-5);padding-top:var(--s-7);padding-bottom:var(--s-7)}
+footer .mark{font-size:20px}
+footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:var(--s-2) var(--s-5);color:var(--soft)}footer ul a:hover{color:var(--ink)}
+footer dl{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:var(--s-3) var(--s-7);font-size:var(--f-15)}
+footer dt{color:var(--faint);font-size:var(--f-13)}footer dd{color:var(--soft);margin:2px 0 0}
+footer dd a:hover{color:var(--ink)}
+footer code{font:inherit}
+footer p{grid-column:1/-1;font-size:var(--f-13);color:var(--faint);max-width:62em}
+
+/* entrance */
+.js .claim>*,.js .nav,.js .turn{animation:rise .8s var(--ease) both}
+.js .sub{animation-delay:.05s}.js .go{animation-delay:.1s}.js .turn{animation:fade 1s .2s var(--ease) both}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}@keyframes fade{from{opacity:0}}
+
+@media(min-width:1900px){
+  :root{--wrap:1640px;--pad:56px}
+  html{font-size:19px}
+  h1{font-size:clamp(140px,7.4vw,196px)}
+  .sub{font-size:23px}
+  .btn{height:56px;padding:0 var(--s-6);font-size:19px}
+  .turn{width:min(1180px,calc(100% - 40px))}
+  .cmd{height:96px;max-width:860px;font-size:clamp(58px,3.4vw,76px)}
+  .reply{font-size:clamp(34px,1.85vw,44px)}
+  .meta{font-size:var(--f-17)}
+  .split{grid-template-columns:minmax(0,640px) minmax(0,1fr)}
+  .copy h2{font-size:clamp(64px,3.7vw,84px)}
+  .copy>p,.facts p{font-size:22px}
+  .row{font-size:19px}.row dt{flex-basis:150px}
+  .how ol{max-width:980px}.how li{font-size:clamp(34px,2vw,42px)}
+  .tree .n text{font-size:15px}.tree .n .m{font-size:14px}.map text{font-size:14px}
+}
+@media(max-width:1100px){.split{grid-template-columns:minmax(0,1fr);gap:var(--s-7)}.veil{background:rgba(11,16,22,.8)}.fig{min-height:0}}
+@media(max-width:720px){
+  :root{--pad:20px}
+  .nav ul{gap:var(--s-4);font-size:var(--f-15)}.nav ul li.n-wide{display:none}
+  .hero{min-height:760px;padding-top:84px}.sub{font-size:var(--f-17);margin-top:var(--s-4)}.go{margin-top:var(--s-4)}
+  .turn{margin-top:var(--s-4)}.turn::before{inset:-20px -30px -30px}.cmd{height:56px;font-size:33px}.reply{font-size:19px;margin-top:var(--s-3)}
+  .meta{flex-direction:column;gap:var(--s-2)}
+  .s{padding:var(--s-9) 0;min-height:auto}
+  .row{flex-direction:column;gap:2px}.row dt{flex:none}
+  .shelf h3{font-size:var(--f-24)}
+  footer .wrap{grid-template-columns:1fr}
+  .wall{min-height:0}
+}
+@media(max-width:380px){.nav ul li.n-mid{display:none}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="land" id="land">
+  <div class="still"></div>
+  <canvas id="field" role="img" aria-label="The 86,838 bytes of Zork I drawn as a land at night, one light for each byte. The bytes a command uses light up in order."></canvas>
+</div>
+<div class="veil" id="veil"></div>
+<canvas id="over" aria-hidden="true"></canvas>
+
+<header class="nav"><div class="in">
+  <a class="mark" href="#top" aria-label="Allalike, back to top">Allalike</a>
+  <nav aria-label="Main"><ul>
+    <li><a href="#stories">Stories</a></li>
+    <li class="n-mid"><a href="#map">Map</a></li>
+    <li class="n-wide"><a href="#how">How it works</a></li>
+    <li><a href="https://github.com/RaYYeR220/allalike" rel="noopener">GitHub</a></li>
+    <li><a data-gnoweb href="https://onyx.testnets.gno.land/r/nym-allalike001/allalike" rel="noopener">gnoweb</a></li>
+  </ul></nav>
+</div></header>
+
+<main id="main">
+<section class="hero" id="top" data-view="hero" aria-labelledby="h1">
+  <div class="claim">
+    <h1 id="h1">Watch the chain run Zork.</h1>
+    <p class="sub">Zork runs inside a contract on Gno.land. Every light below is one byte of the game. Type a command and see which ones answer.</p>
+    <div class="go"><a class="btn primary" href="/play.html" data-play>Play</a><a class="btn quiet" href="/play.html?story=2" data-zork>Play Zork I</a></div>
+  </div>
+  <form class="turn" id="turnForm" autocomplete="off">
+    <label class="cmd" id="cmd"><span class="ph" id="ph">Type a command</span><span class="typed" id="typed"></span><i aria-hidden="true"></i><input id="in" aria-label="Type a command for Zork I, then press Enter" maxlength="40" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="go"></label>
+    <p class="reply" id="reply" aria-hidden="true">You are standing in an open field west of a white house, with a boarded front door.</p>
+    <div class="meta"><span class="stat" id="stat">No wallet to play.</span><span class="tries" id="tries" aria-label="Commands to try"></span></div>
+    <p class="sr" id="say" aria-live="polite"></p>
+  </form>
+</section>
+
+<section class="s" id="turn" data-view="turn" aria-labelledby="h-turn">
+  <div class="wrap split">
+    <div class="copy">
+      <h2 id="h-turn">A turn is about 1,500 instructions.</h2>
+      <p>Your words are looked up in the story's own dictionary. Then the Z-machine runs Infocom's code until the story asks for the next line. The contract and this page run the same engine code; <span id="msLine">here a move takes well under a millisecond</span>.</p>
+      <dl class="live" id="readout">
+        <div class="row"><dt>You typed</dt><dd id="r-cmd">open mailbox</dd></div>
+        <div class="row"><dt>Words</dt><dd id="r-words">open, found at byte 17,331. mailbox, found at byte 16,995.</dd></div>
+        <div class="row"><dt>The machine</dt><dd id="r-run">1,518 instructions, 55 routine calls</dd></div>
+        <div class="row"><dt>The reply</dt><dd><p class="say" id="r-say">Opening the small mailbox reveals a leaflet.</p></dd></div>
+      </dl>
+      <form class="field" id="turnForm2" autocomplete="off"><label class="sr" for="in2">Another command</label><input id="in2" placeholder="Another command" maxlength="40" spellcheck="false" autocapitalize="off" enterkeyhint="go"><button type="button" id="replay">Replay slowly</button></form>
+    </div>
+    <div class="fig" aria-hidden="true"></div>
+  </div>
+</section>
+
+<section class="s" id="keep" data-view="keep" aria-labelledby="h-keep">
+  <div class="wrap split">
+    <div class="copy">
+      <h2 id="h-keep">Keep a position. Anyone can carry on from it.</h2>
+      <p>When you like where you are, keep the position in one transaction. It is a snapshot of about 500 bytes, and it joins one tree per story: anyone can play on from anyone's position, and the same moves always lead to the same place.</p>
+      <p id="changed">Your game so far changed <b>0 bytes</b> of the story's memory. Those are what a kept position stores.</p>
+    </div>
+    <div class="fig treefig">
+      <svg class="tree" id="tree" role="group" aria-label="Zork I's tree of kept positions"></svg>
+      <div class="tip" id="treeTip"></div>
+      <p class="livecap" id="treeLive"><span class="spin" aria-hidden="true"></span>Reading Zork I's tree from Onyx</p>
+      <p class="cap" id="treeCap">Dashed: examples of where play can branch, played by the engine in this page. They are not on chain.</p>
+    </div>
+  </div>
+</section>
+
+<section class="s" id="map" data-view="map" aria-labelledby="h-map">
+  <div class="wrap split">
+    <div class="copy">
+      <h2 id="h-map">The map is drawn by everybody's moves.</h2>
+      <p>Each kept position adds the rooms it walked through and the ways between them. Nobody draws the map by hand. This one is Zork I's, read from Onyx just now: <b id="mapCount"><span class="pulse"></span> rooms</b> so far.</p>
+      <p class="note-s">Every room is an object in the story file. The land behind is that part of the file.</p>
+    </div>
+    <div class="fig mapfig">
+      <svg class="map" id="mapSvg" role="img" aria-label="Map of the rooms of Zork I found so far"></svg>
+      <div class="tip" id="mapTip"></div>
+      <p class="livecap" id="mapLive"><span class="spin" aria-hidden="true"></span>Reading Zork I's map from Onyx</p>
+    </div>
+  </div>
+</section>
+
+<section class="s" id="notes" data-view="notes" aria-labelledby="h-notes">
+  <div class="wrap split">
+    <div class="copy">
+      <h2 id="h-notes">Notes may only use words Zork knows.</h2>
+      <p>A room can hold notes from other players. Every word has to be in the story's own dictionary, so there is plenty of room for advice and none for links.</p>
+      <form class="field" id="noteForm" autocomplete="off"><label class="sr" for="note">Write a note to check it</label><input id="note" placeholder="Write a note, like: hello sailor" maxlength="80" spellcheck="false" autocapitalize="off"></form>
+      <div class="words" id="words" aria-hidden="true"></div>
+      <p class="verdict" id="verdict" aria-live="polite">Each word lights up where it sits in Zork's dictionary.</p>
+      <p class="wallhead" id="wallHead">Examples, checked by the engine just now</p>
+      <ul class="wall" id="wall" aria-labelledby="wallHead"></ul>
+    </div>
+    <div class="fig" aria-hidden="true"></div>
+  </div>
+</section>
+
+<section class="s" id="proof" data-view="proof" aria-labelledby="h-proof">
+  <div class="wrap split">
+    <div class="copy">
+      <h2 id="h-proof">Played to the end, word for word.</h2>
+      <div class="facts">
+        <p>Zork I has been played from the mailbox to the end on a local node: <b>350 of 350 points, 235 commands, four transactions.</b> The transcript, 5,596 words, is the same as Frotz's, word for word. <a class="u ext" href="https://github.com/RaYYeR220/allalike/blob/main/stories/zork1.walk" rel="noopener">The 235 commands</a></p>
+        <p>Praxix, the public test suite for Z-machines, sits on the shelf, and the contract runs it on itself: <b>All tests passed.</b> The same random generator as Frotz means <b>dfrotz -s 1</b> replays any game.</p>
+      </div>
+      <div class="acts"><button class="quiet-btn" id="runWalk" type="button">Play all 235 commands here</button><button class="quiet-btn" id="runPraxix" type="button">Run Praxix here</button></div>
+      <p class="run" id="runOut" aria-live="polite"></p>
+    </div>
+    <div class="fig prooffig">
+      <p class="big" id="bigScore" aria-hidden="true"></p>
+      <p class="figcap" id="bigCap">The engine in your browser plays the 235 commands when you get here.</p>
+      <p class="mid" id="chainScore"><span class="pulse"></span></p>
+      <p class="figcap" id="chainCap"><span class="spin" aria-hidden="true"></span> Reading Zork I's best position from Onyx</p>
+    </div>
+  </div>
+</section>
+
+<section class="s" id="stories" data-view="shelf" aria-labelledby="h-stories">
+  <div class="wrap split">
+    <div class="copy">
+      <h2 id="h-stories"><span id="shelfCount">The stories</span> on the shelf.</h2>
+      <p>Point at one and the land becomes that file, one light for each byte. What each has seen so far is read from the contract.</p>
+      <ul class="shelf" id="shelf" aria-busy="true">
+        <li class="ghost"><a tabindex="-1" aria-hidden="true"><h3><span class="l" style="width:9em"></span></h3><p class="blurb"><span class="l"></span></p><p class="nums"><span class="l" style="width:16em"></span></p></a></li>
+        <li class="ghost"><a tabindex="-1" aria-hidden="true"><h3><span class="l" style="width:6em"></span></h3><p class="blurb"><span class="l"></span></p><p class="nums"><span class="l" style="width:14em"></span></p></a></li>
+        <li class="ghost"><a tabindex="-1" aria-hidden="true"><h3><span class="l" style="width:5em"></span></h3><p class="blurb"><span class="l"></span></p><p class="nums"><span class="l" style="width:8em"></span></p></a></li>
+      </ul>
+      <p class="livecap" id="shelfLive"><span class="spin" aria-hidden="true"></span>Reading the shelf from Onyx</p>
+    </div>
+    <div class="fig" aria-hidden="true"></div>
+  </div>
+</section>
+
+<section class="s how" id="how" data-view="how" aria-labelledby="h-how">
+  <div class="wrap">
+    <div class="copy">
+      <h2 id="h-how">How it works, in three sentences.</h2>
+      <ol>
+        <li>The Z-machine, the virtual machine Infocom designed in 1979 to run Zork, is written in Gno and runs as a contract on Gno.land.</li>
+        <li>Playing needs no wallet: you type, a node computes the reply, and only keeping a position takes a transaction.</li>
+        <li>Every validator computes the same game, so they are all alike. <span>The name comes from a maze of twisty little passages, all alike.</span></li>
+      </ol>
+      <div class="acts"><a class="btn primary" href="/play.html" data-play>Play</a><a class="btn quiet" href="/play.html?story=2" data-zork>Play Zork I</a></div>
+    </div>
+  </div>
+</section>
+</main>
+<footer><div class="wrap">
+  <a class="mark" href="#top">Allalike</a>
+  <nav aria-label="Footer"><ul>
+    <li><a href="/play.html" data-play>Play</a></li><li><a href="#stories">Stories</a></li><li><a href="#map">Map</a></li><li><a href="#how">How it works</a></li>
+    <li><a href="https://github.com/RaYYeR220/allalike" rel="noopener">GitHub</a></li><li><a data-gnoweb href="https://onyx.testnets.gno.land/r/nym-allalike001/allalike" rel="noopener">gnoweb</a></li>
+  </ul></nav>
+  <dl>
+    <div><dt>Realm</dt><dd><a data-gnoweb href="https://onyx.testnets.gno.land/r/nym-allalike001/allalike" rel="noopener"><code data-realm>gno.land/r/nym-allalike001/allalike</code></a></dd></div>
+    <div><dt>Network</dt><dd data-net>Onyx testnet</dd></div>
+    <div><dt>Code</dt><dd><a href="https://github.com/RaYYeR220/allalike" rel="noopener">github.com/RaYYeR220/allalike</a>, MIT</dd></div>
+  </dl>
+  <p>Zork I, II and III are MIT licensed since 2025. Allalike is not affiliated with Microsoft, Activision or Infocom. One Glass Short is ours, also MIT. Praxix is in the public domain.</p>
+</div></footer>
+
+<script type="module" src="/js/home.js"></script>
+</body>
+</html>

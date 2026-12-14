@@ -16,27 +16,34 @@ async function query(path, data) {
 }
 
 // Public nodes drop requests now and then, so give up on one early and ask
-// again.
+// again, a little later each time. An error that says offline is worth
+// retrying; any other is the contract's answer.
 async function post(body, tries = 4) {
-  try {
-    const res = await fetch(net.rpc, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(7000),
-    })
-    if (!res.ok) throw new Error('The node answered ' + res.status)
-    return await res.json()
-  } catch (e) {
-    if (tries > 1) return post(body, tries - 1)
-    throw new Error('The node is not answering', { cause: e })
+  for (let i = 1; ; i++) {
+    try {
+      const res = await fetch(net.rpc, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(7000),
+      })
+      if (!res.ok) throw new Error('The node answered ' + res.status)
+      const out = await res.json()
+      if (!out.error && !out.result?.response?.ResponseBase) throw new Error('The node sent an empty answer')
+      return out
+    } catch (e) {
+      if (i >= tries) throw Object.assign(new Error('The node is not answering', { cause: e }), { offline: true })
+      await new Promise((r) => setTimeout(r, 250 * i * i))
+    }
   }
 }
 
 /** Evaluates a call that returns one string. */
 async function ask(call) {
-  const [value] = JSON.parse(await query('vm/qeval_json', net.realm + '.' + call))
-  return value.V?.value ?? ''
+  // Nodes answer {results: [...]}; older ones answered the bare list.
+  const out = JSON.parse(await query('vm/qeval_json', net.realm + '.' + call))
+  const [value] = Array.isArray(out) ? out : out.results ?? []
+  return value?.V?.value ?? ''
 }
 
 const json = async (call) => JSON.parse(await ask(call))
