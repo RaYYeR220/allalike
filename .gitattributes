@@ -3,3 +3,4 @@
 *.z5 binary
 *.z8 binary
 *.wasm binary
+web/api/keep.js linguist-generated=true -diff
