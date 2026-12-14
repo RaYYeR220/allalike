@@ -8,15 +8,17 @@ Open a page, type `open mailbox`, and the chain works out what happens. No walle
 >
 > So are the validators. Every one of them runs the same 1980 program and has to agree on what the troll does next.
 
-<!-- links -->
+**Live on the Gno.land Onyx testnet:** [the site](https://allalike.vercel.app) · [the realm in gnoweb](https://onyx.testnets.gno.land/r/nym-allalike001/allalike) · [five minutes for judges](JUDGES.md) · [what we claim and how to check it](CLAIMS.md)
 
 ## Try it
 
-1. Open **[One Glass Short](#)**, a story of ours that takes about three minutes. Type in the box, or use the links under it. Nothing is signed and nothing costs anything: each page is the contract running the story for you.
-2. Or open **[Zork I](#)** and type `open mailbox`, `read leaflet`, `south`, `east`, `open window`, `enter`.
+1. Open **[One Glass Short](https://onyx.testnets.gno.land/r/nym-allalike001/allalike:p/1)**, a story of ours that takes about three minutes. Type in the box, or use the links under it. Nothing is signed and nothing costs anything: each page is the contract running the story for you.
+2. Or open **[Zork I](https://onyx.testnets.gno.land/r/nym-allalike001/allalike:p/2)** and type `open mailbox`, `read leaflet`, `south`, `east`, `open window`, `enter`.
 3. Press **Keep this position**. One transaction plays your moves on chain and adds a branch to the tree.
-4. Look at the [map](#). It is drawn from the moves people kept, and nothing else.
-5. Not convinced? Open **[Praxix](#)**, the public test suite for Z-machines, with `all` already typed. The contract runs the whole suite on itself while the page loads and ends with *All tests passed.*
+4. Look at the [map](https://onyx.testnets.gno.land/r/nym-allalike001/allalike:s/2). It is drawn from the moves people kept, and nothing else.
+5. Not convinced? Open **[Praxix](https://onyx.testnets.gno.land/r/nym-allalike001/allalike:p/3?do=all)**, the public test suite for Z-machines, with `all` already typed. The contract runs the whole suite on itself while the page loads and ends with *All tests passed.*
+
+The [site](https://allalike.vercel.app/play.html) plays the same stories in your browser, with a map and notes beside the text, and keeps positions through Adena or, with no wallet, through a guest key of ours.
 
 ## What it does
 
