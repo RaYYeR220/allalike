@@ -37602,7 +37602,7 @@ _defineProperty(GnoWallet, "realms", []);
 var MOST_MOVES = 20;
 var PER_HOUR = 12;
 var ALL_PER_HOUR = 120;
-var FLOOR = 3e6;
+var FLOOR = 6e5;
 var MAX_DEPOSIT = 3e6;
 var MOST_GAS = 29e8;
 var rpc = process.env.GNO_RPC;
@@ -37673,16 +37673,19 @@ async function check(from, moves) {
 }
 async function keep(from, moves, name) {
   await connect();
-  if (await wallet.getBalance("ugnot") < FLOOR) {
-    throw Object.assign(new Error("The guest key has run dry. Playing is still free, and a wallet can keep positions."), { status: 503 });
-  }
+  const balance = await wallet.getBalance("ugnot");
+  if (balance < FLOOR) throw dry();
   const args = [String(from), moves.join(";"), name];
   const used = Number(await wallet.estimateGas(await play(MOST_GAS, args, "1ugnot")));
   if (!(used > 0) || used > MOST_GAS) throw new Error("The chain could not price this move");
   const gas = Math.ceil(used * 1.06);
+  if (balance < Math.ceil(gas / 1e3) + 1 + FLOOR) throw dry();
   const result = await wallet.sendTransaction(await play(gas, args, Math.ceil(gas / 1e3) + 1 + "ugnot"), "broadcast_tx_commit");
   const data = Buffer.from(result.deliver_tx.ResponseBase.Data ?? "", "base64").toString();
   return { position: Number(data.match(/\((\d+) int\)/)?.[1]), hash: result.hash, height: Number(result.height) };
+}
+function dry() {
+  return Object.assign(new Error("The guest key has run dry. Playing is still free, and a wallet can keep positions."), { status: 503 });
 }
 async function play(gas, args, fee) {
   const msg = {

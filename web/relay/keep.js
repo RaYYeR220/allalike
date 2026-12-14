@@ -9,7 +9,7 @@ import { GnoJSONRPCProvider, GnoWallet, MsgCall, decodeTxMessages } from '@gnola
 const MOST_MOVES = 20
 const PER_HOUR = 12 // requests from one address
 const ALL_PER_HOUR = 120 // requests one instance signs, from everybody
-const FLOOR = 3_000_000 // ugnot left untouched
+const FLOOR = 600_000 // ugnot a position's storage may lock, on top of the fee
 const MAX_DEPOSIT = 3_000_000 // ugnot of storage one position may lock
 const MOST_GAS = 2_900_000_000 // a block holds 3 billion
 
@@ -94,9 +94,8 @@ async function check(from, moves) {
 
 async function keep(from, moves, name) {
   await connect()
-  if ((await wallet.getBalance('ugnot')) < FLOOR) {
-    throw Object.assign(new Error('The guest key has run dry. Playing is still free, and a wallet can keep positions.'), { status: 503 })
-  }
+  const balance = await wallet.getBalance('ugnot')
+  if (balance < FLOOR) throw dry()
   // The fee is charged in full whatever the call uses, and stories differ
   // threefold in gas per move, so simulate first and pay for what it takes.
   const args = [String(from), moves.join(';'), name]
@@ -105,9 +104,14 @@ async function keep(from, moves, name) {
   const used = Number(await wallet.estimateGas(await play(MOST_GAS, args, '1ugnot')))
   if (!(used > 0) || used > MOST_GAS) throw new Error('The chain could not price this move')
   const gas = Math.ceil(used * 1.06)
+  if (balance < Math.ceil(gas / 1000) + 1 + FLOOR) throw dry()
   const result = await wallet.sendTransaction(await play(gas, args, Math.ceil(gas / 1000) + 1 + 'ugnot'), 'broadcast_tx_commit')
   const data = Buffer.from(result.deliver_tx.ResponseBase.Data ?? '', 'base64').toString()
   return { position: Number(data.match(/\((\d+) int\)/)?.[1]), hash: result.hash, height: Number(result.height) }
+}
+
+function dry() {
+  return Object.assign(new Error('The guest key has run dry. Playing is still free, and a wallet can keep positions.'), { status: 503 })
 }
 
 /** Signs a Play call that may use up to gas and pays fee for it. */
