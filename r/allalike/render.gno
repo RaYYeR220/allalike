@@ -86,10 +86,10 @@ func renderShelf(page int) string {
 	}
 	for _, s := range stories[from:to] {
 		b.WriteString("## " + link(s.Title, "s/"+strconv.Itoa(s.ID)) + "\n\n")
-		b.WriteString(sanitize.InlineText(s.Blurb) + "\n\n")
+		b.WriteString(inert(s.Blurb) + "\n\n")
 		b.WriteString(button("Play", "p/"+strconv.Itoa(s.root.ID), "note") + " ")
 		b.WriteString(button("Map and best line", "s/"+strconv.Itoa(s.ID), "outline") + "\n\n")
-		b.WriteString("By " + sanitize.InlineText(s.Author) + ". " + plural(s.positions, "position") + " kept, " +
+		b.WriteString("By " + inert(s.Author) + ". " + plural(s.positions, "position") + " kept, " +
 			plural(s.found, "room") + " found" + s.record() + ".\n\n")
 	}
 	if len(stories) == 0 {
@@ -119,7 +119,7 @@ func (s *Story) record() string {
 
 func renderStory(s *Story) string {
 	var b strings.Builder
-	b.WriteString(link("Allalike", "") + "\n\n# " + sanitize.InlineText(s.Title) + "\n\n" + sanitize.InlineText(s.Blurb) + "\n\n")
+	b.WriteString(link("Allalike", "") + "\n\n# " + inert(s.Title) + "\n\n" + inert(s.Blurb) + "\n\n")
 	b.WriteString(button("Play from the start", "p/"+strconv.Itoa(s.root.ID), "note"))
 	if s.best != s.root {
 		b.WriteString(" " + button("Carry on the best line", "p/"+strconv.Itoa(s.best.ID), "outline"))
@@ -154,7 +154,7 @@ func renderStory(s *Story) string {
 	}
 
 	b.WriteString("\n## The file\n\n")
-	b.WriteString("- Written by " + sanitize.InlineText(s.Author) + "\n- Licence: " + sanitize.InlineText(s.Licence) + "\n")
+	b.WriteString("- Written by " + inert(s.Author) + "\n- Licence: " + inert(s.Licence) + "\n")
 	b.WriteString("- " + strconv.Itoa(len(s.data)) + " bytes, Z-machine version " + strconv.Itoa(int(s.data[0])) + ", published by " + player(s.By, "") + "\n")
 	b.WriteString("- SHA-256 `" + s.Sum + "`\n")
 	return b.String()
@@ -190,7 +190,7 @@ func (p *Position) line() string {
 
 func (p *Position) where() string {
 	if r := p.Story.room(p.Room); r != nil {
-		return sanitize.InlineText(r.Name)
+		return inert(r.Name)
 	}
 	return "Somewhere"
 }
@@ -227,7 +227,7 @@ func renderPosition(p *Position, moves []string) string {
 	if title == "" {
 		title = s.Title
 	}
-	b.WriteString("# " + sanitize.InlineText(title) + "\n\n")
+	b.WriteString("# " + inert(title) + "\n\n")
 	if s.Max > 0 {
 		b.WriteString("Score **" + strconv.Itoa(now.score) + "** of " + strconv.Itoa(s.Max) + ", ")
 	}
@@ -243,7 +243,7 @@ func renderPosition(p *Position, moves []string) string {
 	}
 
 	if broke != "" {
-		b.WriteString("---\n\nThe story broke here: " + sanitize.InlineText(broke) + "\n\n")
+		b.WriteString("---\n\nThe story broke here: " + inert(broke) + "\n\n")
 	} else if over {
 		b.WriteString("---\n\nThe story ends here. " + link("Start again", "p/"+strconv.Itoa(s.root.ID)) + "\n\n")
 	} else {
@@ -296,7 +296,7 @@ func renderPosition(p *Position, moves []string) string {
 			b.WriteString("## Where others went from here\n\n")
 			n := 0
 			for q := p.child; q != nil && n < 20; q = q.older {
-				b.WriteString("- " + sanitize.InlineText(short(q.Moves)) + ": " + q.line() + "\n")
+				b.WriteString("- " + inert(short(q.Moves)) + ": " + q.line() + "\n")
 				n++
 			}
 			b.WriteString("\n")
@@ -306,7 +306,7 @@ func renderPosition(p *Position, moves []string) string {
 			b.WriteString("## How it got here\n\nKept by " + player(p.By, p.Name) + " at block " + strconv.FormatInt(p.Height, 10) +
 				", " + plural(n, "move") + " after " + link("#"+strconv.Itoa(p.Parent.ID), "p/"+strconv.Itoa(p.Parent.ID)) + ".\n\n" +
 				"<gno-details summary=\"" + plural(n, "move") + "\">\n\n" +
-				sanitize.InlineText(strings.ReplaceAll(p.Moves, ";", ", ")) + "\n\n</gno-details>\n")
+				inert(strings.ReplaceAll(p.Moves, ";", ", ")) + "\n\n</gno-details>\n")
 		}
 	}
 	return b.String()
@@ -322,7 +322,7 @@ func renderNotes(r *Room) string {
 		from = len(r.notes) - 10
 	}
 	for _, n := range r.notes[from:] {
-		out += "- *" + sanitize.InlineText(n.Text) + "* " + player(n.By, n.Signed) + "\n"
+		out += "- *" + inert(n.Text) + "* " + player(n.By, n.Signed) + "\n"
 	}
 	return out + "\n"
 }
@@ -332,7 +332,7 @@ func renderRoom(s *Story, object int) string {
 	if r == nil {
 		return "# Nobody has been there\n\n" + link("Back to "+s.Title, "s/"+strconv.Itoa(s.ID))
 	}
-	out := link("Allalike", "") + " / " + link(s.Title, "s/"+strconv.Itoa(s.ID)) + "\n\n# " + sanitize.InlineText(r.Name) + "\n\n"
+	out := link("Allalike", "") + " / " + link(s.Title, "s/"+strconv.Itoa(s.ID)) + "\n\n# " + inert(r.Name) + "\n\n"
 	out += "Found by " + player(r.By, r.Signed) + " at block " + strconv.FormatInt(r.Height, 10) + ".\n\n"
 	for _, e := range strings.Fields(r.Exits) {
 		dir, to := cut(e, ":")
@@ -344,11 +344,11 @@ func renderRoom(s *Story, object int) string {
 }
 
 func renderPlayer(a address) string {
-	out := link("Allalike", "") + "\n\n# " + sanitize.InlineText(a.String()) + "\n\n"
+	out := link("Allalike", "") + "\n\n# " + inert(a.String()) + "\n\n"
 	n := 0
 	byPlayer.ReverseIterate(a.String(), a.String()+"~", func(_ string, v any) bool {
 		if p := v.(*Position); p.Parent != nil {
-			out += "- " + sanitize.InlineText(p.Story.Title) + " " + p.line() + "\n"
+			out += "- " + inert(p.Story.Title) + " " + p.line() + "\n"
 			n++
 		}
 		return n == 50
@@ -395,7 +395,7 @@ func prose(s string) string {
 		if open {
 			b.WriteString("  \n")
 		}
-		text = strings.ReplaceAll(sanitize.InlineText(text), "|", "\\|") // no tables either
+		text = inert(text)
 		if text[0] == '=' {
 			text = "\\" + text // nor a heading made of the line above
 		}
@@ -405,12 +405,20 @@ func prose(s string) string {
 	return b.String() + "\n\n"
 }
 
+// inert escapes text that comes from a story or a player, so gnoweb shows
+// it as written: no links, no emphasis, no table cells, no formulas from a
+// $ and no mentions from an @.
+func inert(s string) string {
+	s = sanitize.InlineText(s)
+	return strings.NewReplacer("|", "\\|", "$", "\\$", "@", "\\@").Replace(s)
+}
+
 func typed(cmd string) string {
-	return "**\\> " + sanitize.InlineText(cmd) + "**\n\n"
+	return "**\\> " + inert(cmd) + "**\n\n"
 }
 
 func link(text, path string) string {
-	return "[" + sanitize.InlineText(text) + "](" + href(path) + ")"
+	return "[" + inert(text) + "](" + href(path) + ")"
 }
 
 func button(label, path, variant string) string {
@@ -429,7 +437,7 @@ func href(path string) string {
 }
 
 func picture(alt, svg string) string {
-	return "![" + sanitize.InlineText(alt) + "](data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg)) + ")"
+	return "![" + inert(alt) + "](data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg)) + ")"
 }
 
 func player(a address, name string) string {

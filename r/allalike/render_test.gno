@@ -10,10 +10,12 @@ import (
 
 func TestProse(t *testing.T) {
 	for in, want := range map[string]string{
-		"One.\nTwo.":                        "One\\.  \nTwo\\.\n\n",
+		"One.\nTwo.":                         "One\\.  \nTwo\\.\n\n",
 		"You have:\n  A lamp\n\nIt is dark.": "You have:  \n\u2003A lamp\n\nIt is dark\\.\n\n",
-		"":                                  "\n\n",
-		"A line\n====":                     "A line  \n\\====\n\n",
+		"":                                   "\n\n",
+		"A line\n====":                       "A line  \n\\====\n\n",
+		"$7FFF / 2 = $3FFF":                  "\\$7FFF / 2 = \\$3FFF\n\n",
+		"Testing @save and @load":            "Testing \\@save and \\@load\n\n",
 	} {
 		if got := prose(in); got != want {
 			t.Errorf("prose(%q) = %q, want %q", in, got, want)
@@ -35,11 +37,11 @@ func TestHref(t *testing.T) {
 	old := home
 	home = "/r/x"
 	for in, want := range map[string]string{
-		"":                           "/r/x",
-		"s/1":                        "/r/x:s/1",
-		"p/1/open mailbox;go north":  "/r/x:p/1/open%20mailbox%3Bgo%20north",
-		"p/1/say $5 (please)?":       "/r/x:p/1/say%20%245%20%28please%29%3F",
-		"p/1/a\"><script>":           "/r/x:p/1/a%22%3E%3Cscript%3E",
+		"":                          "/r/x",
+		"s/1":                       "/r/x:s/1",
+		"p/1/open mailbox;go north": "/r/x:p/1/open%20mailbox%3Bgo%20north",
+		"p/1/say $5 (please)?":      "/r/x:p/1/say%20%245%20%28please%29%3F",
+		"p/1/a\"><script>":          "/r/x:p/1/a%22%3E%3Cscript%3E",
 	} {
 		if got := href(in); got != want {
 			t.Errorf("href(%q) = %q, want %q", in, got, want)
