@@ -10,7 +10,7 @@ Every public statement about Allalike, with the kind of evidence behind it.
 |---|---|---|
 | The contract is a Z-machine that runs versions 3, 4, 5, 7 and 8 | reproducible | CZECH reports 0 failures in each version: `sh tools/conform.sh` |
 | It passes Praxix | reproducible, live | `sh tools/conform.sh`; [the contract running Praxix](https://onyx.testnets.gno.land/r/nym-allalike001/allalike:p/3?do=all) |
-| Zork I can be finished on chain | reproducible | 350 of 350 in four `Play` transactions on a local node: `stories/zork1.walk`. On Onyx the walk is kept [to move 60](https://onyx.testnets.gno.land/r/nym-allalike001/allalike:p/6) so far |
+| Zork I can be finished on chain | live, reproducible | [350 of 350](https://onyx.testnets.gno.land/r/nym-allalike001/allalike:p/12), kept in four `Play` transactions from the mailbox; `stories/zork1.walk` replays it |
 | It plays Zork exactly as Frotz does | reproducible | `stories/zork1.walk`, 235 commands: 5,596 words, all the same as `dfrotz -s 1`. `tools/conform.sh` compares them |
 | A kept position is the whole game | reproducible | `TestSave` in `p/zm`: a new machine before every command, the same snapshot at the end |
 | Fusing the parser's copy loops changes nothing | reproducible | `TestFuse` in `p/zm`: same text, snapshot and budget with and without |
