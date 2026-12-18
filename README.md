@@ -10,6 +10,8 @@ Open a page, type `open mailbox`, and the chain works out what happens. No walle
 
 **Live on the Gno.land Onyx testnet:** [the site](https://allalike.vercel.app) · [the realm in gnoweb](https://onyx.testnets.gno.land/r/nym-allalike001/allalike) · [five minutes for judges](JUDGES.md) · [what we claim and how to check it](CLAIMS.md)
 
+**On Gno.land mainnet:** the same packages were added from the same key on Dec 17 at heights 2,354,657 to 2,354,659, under the same paths. [`p/nym-allalike001/atlas`](https://gno.land/p/nym-allalike001/atlas) is live; `p/nym-allalike001/zm` and [`r/nym-allalike001/allalike`](https://gno.land/r/nym-allalike001/allalike) are still waiting for the network's package approver to enable them. The stories go on the shelf as soon as the realm is live. Until then the testnet above is the place to play.
+
 ## Try it
 
 1. Open **[One Glass Short](https://onyx.testnets.gno.land/r/nym-allalike001/allalike:p/1)**, a story of ours that takes about three minutes. Type in the box, or use the links under it. Nothing is signed and nothing costs anything: each page is the contract running the story for you.
